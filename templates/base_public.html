@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ restaurant.name }} — Digital Menu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {% block theme_fonts %}
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  {% endblock %}
+  <style>
+    html { scroll-behavior: smooth; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="{% block body_class %}bg-white text-slate-900 antialiased{% endblock %}">
+  {% if is_preview %}
+    <div class="bg-slate-900 text-white text-xs text-center py-1.5 px-3 font-medium">
+      Theme Preview Mode — <span class="opacity-80">Showing "{{ selected_theme|title }}"</span>
+    </div>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+
+  {% include "public/partials/menu_js.html" %}
+</body>
+</html>

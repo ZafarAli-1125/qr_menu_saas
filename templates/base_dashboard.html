@@ -1,0 +1,289 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}MenuFlow — Restaurant QR Menu Admin{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/themes.css' %}?v=8">
+  <link rel="stylesheet" href="{% static 'css/glass-theme.css' %}?v=8">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="dash-body {{ active_dashboard_theme_class }} min-h-screen antialiased"
+      data-dashboard-theme="{{ active_dashboard_theme }}"
+      data-prism-color="{{ active_dashboard_color }}"
+      data-restaurant-id="{{ active_restaurant.id|default:'' }}"
+      data-latest-order-id="{{ latest_order_id|default:0 }}"
+      data-pending-count="{{ pending_orders_count|default:0 }}"
+      data-order-poll-url="{% url 'menus:order_poll' %}"
+      data-order-list-url="{% url 'menus:order_list' %}"
+      style="{{ dashboard_body_style }}">
+
+  {% block overview_order_notifications %}{% endblock %}
+
+  <!-- Mobile Top Bar -->
+  <header class="lg:hidden sticky top-0 z-30 dash-card border-x-0 border-t-0 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <button id="mobile-sidebar-open" type="button" aria-label="Open navigation"
+              class="p-2 rounded-xl dash-btn-secondary">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+      <span class="font-semibold text-sm tracking-tight text-slate-900">MenuFlow Admin</span>
+    </div>
+    <div class="mobile-topbar-actions">
+      {% if request.resolver_match.url_name == 'dashboard_overview' or request.resolver_match.url_name == 'home' %}
+        <div id="mobile-order-notification-controls-slot" class="mobile-order-notification-controls-slot"></div>
+      {% endif %}
+      {% if active_restaurant %}
+        <a href="{% url 'menus:public_menu' active_restaurant.slug %}" target="_blank"
+           class="text-xs font-medium px-3 py-1.5 rounded-xl dash-badge-accent">
+          View Public Menu
+        </a>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="flex min-h-screen">
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/25 backdrop-blur-sm z-40 hidden lg:hidden transition-opacity"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="dashboard-sidebar"
+           class="dash-sidebar fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Brand -->
+      <div class="px-5 py-[18px] border-b flex items-center justify-between" style="border-color: var(--sidebar-border);">
+        <a href="{% url 'menus:dashboard_overview' %}" class="flex items-center gap-3 group">
+          <div class="w-8 h-8 rounded-[10px] flex items-center justify-center text-white font-semibold text-sm shadow-sm transition-transform duration-200 group-hover:scale-[1.03]"
+               style="background-color: var(--prism-accent); box-shadow: 0 2px 8px -2px var(--accent-soft), inset 0 1px 0 rgba(255,255,255,0.28);">
+            M
+          </div>
+          <div>
+            <div class="font-semibold text-sm tracking-tight leading-tight text-slate-900">MenuFlow</div>
+            <div class="text-[11px] font-medium" style="color: var(--sidebar-text-muted);">QR Menu Platform</div>
+          </div>
+        </a>
+        <button id="mobile-sidebar-close" type="button" class="lg:hidden p-1.5 rounded-lg dash-btn-secondary" aria-label="Close navigation">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Restaurant Switcher -->
+      <div class="px-4 py-3.5 border-b" style="border-color: var(--sidebar-border);">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.08em]" style="color: var(--sidebar-text-muted);">
+            Active Restaurant
+          </span>
+          <a href="{% url 'menus:restaurant_create' %}" class="text-[11px] font-medium hover:underline"
+             style="color: var(--sidebar-active-text);">+ New</a>
+        </div>
+        {% if all_restaurants %}
+          <select id="restaurant-switcher"
+                  onchange="if(this.value) window.location.href=this.value;"
+                  class="w-full text-xs font-medium rounded-xl px-2.5 py-2">
+            {% for rest in all_restaurants %}
+              <option value="{% url 'menus:switch_restaurant' rest.id %}"
+                      {% if active_restaurant and rest.id == active_restaurant.id %}selected{% endif %}
+                      class="text-slate-900 bg-white">
+                {{ rest.name }}
+              </option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <a href="{% url 'menus:restaurant_create' %}"
+             class="block text-xs py-2 px-3 rounded-xl dash-btn-primary text-center font-medium">
+            Create First Restaurant
+          </a>
+        {% endif %}
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1 text-[13px]">
+        {% with url_name=request.resolver_match.url_name %}
+        <a href="{% url 'menus:dashboard_overview' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if url_name == 'dashboard_overview' or url_name == 'home' %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+          </svg>
+          <span>Overview</span>
+        </a>
+
+        <div class="pt-3.5 pb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.08em]" style="color: var(--sidebar-text-muted);">
+          Menu &amp; Store
+        </div>
+
+        <a href="{% url 'menus:restaurant_profile' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if url_name == 'restaurant_profile' or url_name == 'restaurant_edit' %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+          </svg>
+          <span>Restaurant Profile</span>
+        </a>
+
+        <a href="{% url 'menus:category_list' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if 'category_' in url_name %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
+          </svg>
+          <span>Menu Categories</span>
+        </a>
+
+        <a href="{% url 'menus:item_list' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if 'item_' in url_name %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+          <span>Menu Items</span>
+        </a>
+
+        <a href="{% url 'menus:restaurant_list' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if url_name == 'restaurant_list' or url_name == 'restaurant_create' %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+          </svg>
+          <span>All Restaurants</span>
+        </a>
+
+        <div class="pt-3.5 pb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.08em]" style="color: var(--sidebar-text-muted);">
+          Orders &amp; WhatsApp
+        </div>
+
+        <a href="{% url 'menus:order_list' %}"
+           class="dash-nav-link flex items-center justify-between px-3 py-2 rounded-xl {% if 'order_' in url_name %}is-active{% endif %}">
+          <div class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
+            </svg>
+            <span>Live Orders</span>
+          </div>
+          {% if pending_orders_count and pending_orders_count > 0 %}
+            <span id="sidebar-pending-badge"
+                  class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500 text-white shadow-sm">
+              {{ pending_orders_count }}
+            </span>
+          {% else %}
+            <span id="sidebar-pending-badge"
+                  class="hidden items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500 text-white shadow-sm">
+              0
+            </span>
+          {% endif %}
+        </a>
+
+        <a href="{% url 'menus:whatsapp_setup' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if 'whatsapp_' in url_name %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+          </svg>
+          <span>WhatsApp Setup</span>
+        </a>
+
+        <div class="pt-3.5 pb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.08em]" style="color: var(--sidebar-text-muted);">
+          Appearance &amp; QR
+        </div>
+
+        <a href="{% url 'menus:public_theme_settings' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if url_name == 'public_theme_settings' %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+          </svg>
+          <span>Public Menu Themes</span>
+        </a>
+
+        <a href="{% url 'menus:dashboard_theme_settings' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if url_name == 'dashboard_theme_settings' %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
+          </svg>
+          <span>Dashboard Themes</span>
+        </a>
+
+        <a href="{% url 'menus:qr_code' %}"
+           class="dash-nav-link flex items-center gap-3 px-3 py-2 rounded-xl {% if url_name == 'qr_code' %}is-active{% endif %}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+          </svg>
+          <span>QR Code &amp; URL</span>
+        </a>
+        {% endwith %}
+      </nav>
+
+      <!-- Sidebar Footer -->
+      {% if active_restaurant %}
+      <div class="p-4 border-t" style="border-color: var(--sidebar-border);">
+        <a href="{% url 'menus:public_menu' active_restaurant.slug %}" target="_blank"
+           class="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl text-xs font-medium dash-btn-primary">
+          <span>Open Public Menu</span>
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+          </svg>
+        </a>
+      </div>
+      {% endif %}
+      <div class="px-4 pb-4">
+        <form method="post" action="{% url 'menus:logout' %}">
+          {% csrf_token %}
+          <button type="submit"
+                  class="w-full text-left px-3 py-2 rounded-xl text-xs dash-text-muted hover:bg-white/55 hover:text-slate-900 transition-colors">
+            Sign out{% if request.user.get_full_name %} · {{ request.user.get_full_name }}{% endif %}
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 min-w-0">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 lg:py-9">
+        {% if messages %}
+          <div class="mb-6 space-y-2">
+            {% for message in messages %}
+              <div class="dash-card rounded-xl px-4 py-3 text-[13px] flex items-center justify-between
+                          {% if message.tags == 'error' %}border-rose-300/80 text-rose-700{% else %}dash-text-primary{% endif %}">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-2 h-2 rounded-full shrink-0"
+                        style="background-color: {% if message.tags == 'error' %}#e11d48{% else %}var(--prism-accent){% endif %};"></span>
+                  <span>{{ message }}</span>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" class="dash-text-muted hover:text-slate-900 text-xs ml-4 transition-colors">Dismiss</button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const sidebar = document.getElementById('dashboard-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      const openBtn = document.getElementById('mobile-sidebar-open');
+      const closeBtn = document.getElementById('mobile-sidebar-close');
+
+      function openSidebar() {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      }
+      function closeSidebar() {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+
+      if (openBtn) openBtn.addEventListener('click', openSidebar);
+      if (closeBtn) closeBtn.addEventListener('click', closeSidebar);
+      if (backdrop) backdrop.addEventListener('click', closeSidebar);
+    })();
+  </script>
+  <script src="{% static 'js/dashboard-live-orders.js' %}?v=2"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,107 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}Public Menu Themes — {{ restaurant.name }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Public Menu Themes</h1>
+    <p class="text-sm dash-text-muted mt-0.5">
+      Preview and choose one of three distinct customer-facing QR menu layouts for <strong>{{ restaurant.name }}</strong>.
+    </p>
+  </div>
+  <a href="{{ public_url }}" target="_blank" class="px-3.5 py-2 rounded-lg text-xs font-medium dash-btn-secondary self-start">
+    Open Live Menu &rarr;
+  </a>
+</div>
+
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+  <!-- Theme Selector Cards -->
+  <div class="xl:col-span-5">
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      {% for theme in themes %}
+        <div class="dash-card rounded-xl p-5 transition-all {% if config.theme == theme.key %}ring-2{% endif %}"
+             style="{% if config.theme == theme.key %}--tw-ring-color: var(--accent);{% endif %}">
+          <div class="flex items-start justify-between gap-3">
+            <label class="flex items-start gap-3 cursor-pointer flex-1">
+              <input type="radio" name="theme" value="{{ theme.key }}"
+                     {% if config.theme == theme.key %}checked{% endif %}
+                     class="mt-1 accent-indigo-600">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-semibold text-sm">{{ theme.name }}</span>
+                  {% if config.theme == theme.key %}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold dash-badge-accent">Active</span>
+                  {% endif %}
+                </div>
+                <p class="text-xs dash-text-muted mt-1">{{ theme.tagline }}</p>
+                <ul class="mt-2.5 space-y-1">
+                  {% for point in theme.highlights %}
+                    <li class="text-[11px] dash-text-secondary flex items-center gap-1.5">
+                      <span class="w-1 h-1 rounded-full shrink-0" style="background-color: var(--accent);"></span>
+                      <span>{{ point }}</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </label>
+          </div>
+          <div class="mt-4 pt-3 border-t dash-border flex items-center justify-between">
+            <button type="button"
+                    onclick="loadThemePreview('{{ theme.key }}', '{{ theme.name }}')"
+                    class="text-xs font-medium hover:underline" style="color: var(--accent-text);">
+              Preview in Simulator
+            </button>
+            <a href="{% url 'menus:public_menu' restaurant.slug %}?preview_theme={{ theme.key }}"
+               target="_blank" class="text-xs dash-text-muted hover:underline">
+              Open Full Tab &rarr;
+            </a>
+          </div>
+        </div>
+      {% endfor %}
+
+      <button type="submit" class="w-full py-2.5 px-4 rounded-xl text-sm font-medium dash-btn-primary">
+        Save Public Menu Theme
+      </button>
+    </form>
+  </div>
+
+  <!-- Live Mobile Preview Frame -->
+  <div class="xl:col-span-7">
+    <div class="dash-card rounded-xl p-5">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-sm font-semibold">Live Mobile Preview</h2>
+          <p class="text-xs dash-text-muted">Previewing: <span id="preview-theme-label" class="font-medium dash-text-primary">{{ config.get_theme_display }}</span></p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <button type="button" onclick="setPreviewWidth('390px')" class="px-2.5 py-1 rounded dash-btn-secondary">Mobile</button>
+          <button type="button" onclick="setPreviewWidth('100%')" class="px-2.5 py-1 rounded dash-btn-secondary">Desktop</button>
+        </div>
+      </div>
+      <div class="dash-muted-box rounded-xl p-4 flex justify-center overflow-x-auto">
+        <iframe id="theme-preview-frame"
+                src="{% url 'menus:public_menu' restaurant.slug %}?preview_theme={{ preview_theme }}"
+                style="width: 390px; height: 640px;"
+                class="bg-white rounded-2xl border dash-border shadow-sm transition-all duration-200"></iframe>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function loadThemePreview(themeKey, themeName) {
+    const frame = document.getElementById('theme-preview-frame');
+    const label = document.getElementById('preview-theme-label');
+    const baseUrl = "{% url 'menus:public_menu' restaurant.slug %}";
+    frame.src = baseUrl + "?preview_theme=" + encodeURIComponent(themeKey);
+    label.textContent = themeName;
+  }
+  function setPreviewWidth(width) {
+    document.getElementById('theme-preview-frame').style.width = width;
+  }
+</script>
+{% endblock %}

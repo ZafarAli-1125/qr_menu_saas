@@ -1,0 +1,49 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}{{ page_title }} — {{ restaurant.name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-xl font-semibold tracking-tight">{{ page_title }}</h1>
+  <p class="text-sm dash-text-muted mt-0.5">Category for {{ restaurant.name }}</p>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="dash-form max-w-xl">
+  {% csrf_token %}
+  <div class="dash-card rounded-xl p-6 space-y-5">
+    <div>
+      <label class="block text-xs font-medium mb-1.5">Category Name *</label>
+      {{ form.name }}
+      {% if form.name.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.name.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div>
+      <label for="{{ form.image.id_for_label }}" class="block text-xs font-medium mb-1.5">Category Image</label>
+      {{ form.image }}
+      {% if form.instance.image %}
+        <img src="{{ form.instance.image.url }}" alt="{{ form.instance.name }}" class="mt-3 h-24 w-24 rounded-lg object-cover border dash-border">
+      {% endif %}
+      {% if form.image.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.image.errors.0 }}</p>{% endif %}
+      <p class="text-[11px] dash-text-muted mt-1">If omitted, the first item image in this category is used.</p>
+    </div>
+
+    <div>
+      <label class="block text-xs font-medium mb-1.5">Display Order</label>
+      {{ form.display_order }}
+      <p class="text-[11px] dash-text-muted mt-1">Lower numbers appear first on the public menu.</p>
+    </div>
+
+    <div class="flex items-center gap-2.5 pt-1">
+      {{ form.is_active }}
+      <label for="{{ form.is_active.id_for_label }}" class="text-xs font-medium">Visible on public menu</label>
+    </div>
+
+    <div class="flex items-center justify-end gap-3 pt-4 border-t dash-border">
+      <a href="{% url 'menus:category_list' %}" class="px-4 py-2 rounded-lg text-xs font-medium dash-btn-secondary">Cancel</a>
+      <button type="submit" class="px-5 py-2 rounded-lg text-xs font-medium dash-btn-primary">
+        {% if is_create %}Create Category{% else %}Save Changes{% endif %}
+      </button>
+    </div>
+  </div>
+</form>
+{% endblock %}

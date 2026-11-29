@@ -1,0 +1,799 @@
+<style>
+  /* ═══ REALISTIC 3D BOOK PAGE-FLIP STAGE ═══ */
+  #menu-pages, .flip-stage {
+    perspective: 1800px;
+    -webkit-perspective: 1800px;
+    position: relative;
+    overflow: hidden;
+    transform-style: preserve-3d;
+    -webkit-transform-style: preserve-3d;
+    touch-action: pan-y; /* Allow vertical scroll, delegate horizontal to engine */
+    overscroll-behavior-x: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+  }
+  #menu-pages.is-dragging, .flip-stage.is-dragging {
+    cursor: grabbing;
+  }
+
+  /* ═══ 3D PHYSICAL MENU PAGE ═══ */
+  .menu-page {
+    position: absolute;
+    inset: 0;
+    transform-origin: left center;
+    -webkit-transform-origin: left center;
+    transform-style: preserve-3d;
+    -webkit-transform-style: preserve-3d;
+    will-change: transform, opacity;
+  }
+  .menu-page:not(.has-back-face) {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .menu-page.has-back-face,
+  .menu-page:has(.page-back) {
+    backface-visibility: visible;
+    -webkit-backface-visibility: visible;
+  }
+
+  .page-front,
+  .page-back {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    overflow: hidden;
+  }
+  .page-front {
+    transform: rotateY(0deg);
+    z-index: 2;
+  }
+  .page-back {
+    transform: rotateY(180deg);
+    z-index: 1;
+  }
+
+  /* ═══ DYNAMIC SPINE CREASE SHADOW OVERLAY ═══ */
+  .flip-crease-shadow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 70;
+    background: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.55) 0%,
+      rgba(0, 0, 0, 0.24) 8%,
+      rgba(0, 0, 0, 0.05) 22%,
+      transparent 55%
+    );
+    opacity: 0;
+    will-change: opacity;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  /* ═══ SPECULAR PAPER CURVATURE HIGHLIGHT ═══ */
+  .flip-sheen {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 71;
+    background: linear-gradient(
+      to right,
+      transparent 15%,
+      rgba(255, 255, 255, 0.28) 46%,
+      rgba(0, 0, 0, 0.18) 54%,
+      transparent 75%
+    );
+    opacity: 0;
+    mix-blend-mode: overlay;
+    will-change: opacity;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  /* ═══ SOFT DROP SHADOW ON UNDERLYING PAGE ═══ */
+  .flip-drop-shadow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 69;
+    background: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.60) 0%,
+      rgba(0, 0, 0, 0.28) 12%,
+      rgba(0, 0, 0, 0.06) 32%,
+      transparent 65%
+    );
+    opacity: 0;
+    will-change: opacity;
+  }
+
+  /* Unobtrusive scrollbar hiding for safe mobile fitting */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* ═══ ONBOARDING SWIPE HINT (ANDROID/MATERIAL STYLE) ═══ */
+  .swipe-onboarding-hint {
+    position: absolute;
+    bottom: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    opacity: 0;
+    animation: swipeHintOverlayFade 2.9s ease 450ms forwards;
+  }
+  .swipe-hint-pill {
+    background: rgba(20, 20, 20, 0.45);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 9999px;
+    padding: 6px 14px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .swipe-hint-chevrons {
+    font-size: 13px;
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.85);
+    letter-spacing: -2px;
+    animation: swipeHintChevrons 1.25s ease-in-out 450ms 2 normal;
+  }
+  .swipe-hint-hand-track {
+    position: relative;
+    width: 26px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: swipeHintGlide 1.25s cubic-bezier(0.25, 1, 0.5, 1) 450ms 2 normal;
+  }
+  .swipe-hint-tap-ring {
+    position: absolute;
+    top: 2px;
+    left: 9px;
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.35);
+    transform: scale(0.6);
+    opacity: 0;
+    animation: swipeHintPulse 1.25s ease-out 450ms 2 normal;
+  }
+  .swipe-hint-hand-svg {
+    color: rgba(255, 255, 255, 0.95);
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+  }
+  .swipe-hint-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.90);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  @keyframes swipeHintOverlayFade {
+    0% { opacity: 0; transform: translate(-50%, 4px); }
+    12% { opacity: 1; transform: translate(-50%, 0); }
+    88% { opacity: 1; transform: translate(-50%, 0); }
+    100% { opacity: 0; transform: translate(-50%, -4px); }
+  }
+
+  @keyframes swipeHintGlide {
+    0% { transform: translateX(20px) rotate(0deg); }
+    15% { transform: translateX(18px) rotate(-3deg); }
+    65% { transform: translateX(-18px) rotate(-8deg); }
+    85% { transform: translateX(-22px) rotate(-8deg); }
+    100% { transform: translateX(0px) rotate(0deg); }
+  }
+
+  @keyframes swipeHintChevrons {
+    0%, 100% { opacity: 0.25; transform: translateX(0); }
+    50% { opacity: 0.9; transform: translateX(-4px); }
+  }
+
+  @keyframes swipeHintPulse {
+    0% { transform: scale(0.5); opacity: 0.8; }
+    40% { transform: scale(1.4); opacity: 0.2; }
+    70%, 100% { transform: scale(1.8); opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .swipe-onboarding-hint {
+      animation: swipeHintReduceMotion 2s ease 450ms forwards !important;
+    }
+    .swipe-hint-hand-track,
+    .swipe-hint-chevrons,
+    .swipe-hint-tap-ring {
+      animation: none !important;
+    }
+    @keyframes swipeHintReduceMotion {
+      0% { opacity: 0; }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+  }
+</style>
+
+<script>
+  (() => {
+    const stage = document.getElementById('menu-pages') || document.querySelector('.flip-stage');
+    if (!stage) return;
+    stage.classList.add('flip-stage');
+
+    const pages = [...stage.querySelectorAll('.menu-page')];
+    const currentCounter = document.getElementById('page-current');
+
+    // Preload all dish and category images across all pages for instant 60 FPS renders
+    pages.forEach(p => {
+      p.querySelectorAll('img').forEach(img => {
+        if (img.src) {
+          const pre = new Image();
+          pre.src = img.src;
+        }
+      });
+    });
+
+    // If single page or empty, disable engine cleanly
+    if (pages.length <= 1) {
+      if (pages.length === 1) {
+        pages[0].classList.remove('hidden');
+        pages[0].style.transform = 'rotateY(0deg)';
+        pages[0].style.zIndex = '10';
+      }
+      return;
+    }
+
+    // Attach dynamic lighting and shadow layers to each page
+    pages.forEach(page => {
+      if (page.querySelector('.page-back')) {
+        page.classList.add('has-back-face');
+      }
+      if (!page.querySelector('.flip-crease-shadow')) {
+        const crease = document.createElement('div');
+        crease.className = 'flip-crease-shadow';
+        page.appendChild(crease);
+      }
+      if (!page.querySelector('.flip-sheen')) {
+        const sheen = document.createElement('div');
+        sheen.className = 'flip-sheen';
+        page.appendChild(sheen);
+      }
+      if (!page.querySelector('.flip-drop-shadow')) {
+        const drop = document.createElement('div');
+        drop.className = 'flip-drop-shadow';
+        page.appendChild(drop);
+      }
+    });
+
+    let currentIndex = 0;
+    let isAnimating = false;
+    let isDragging = false;
+    let dragMode = null; // 'forward' | 'backward' | null
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let currentDx = 0;
+    let directionLocked = false;
+    let activePage = null;
+    let underPage = null;
+    let progress = 0;
+
+    // Initialize initial visual state
+    function initPages() {
+      pages.forEach((p, idx) => {
+        p.style.transition = '';
+        p.style.transform = 'rotateY(0deg)';
+        setPageShadows(p, 0, 0, 0);
+        if (idx === currentIndex) {
+          p.classList.remove('hidden');
+          p.style.zIndex = '10';
+        } else {
+          p.classList.add('hidden');
+          p.style.zIndex = '1';
+        }
+      });
+      if (currentCounter) currentCounter.textContent = currentIndex + 1;
+    }
+    initPages();
+
+    // ═══ ONBOARDING SWIPE HINT (ANDROID/MATERIAL STYLE — PAGES > 1) ═══
+    let hintEl = null;
+    let hintDismissed = false;
+
+    function dismissHint() {
+      if (!hintEl || hintDismissed) return;
+      hintDismissed = true;
+      hintEl.style.transition = 'opacity 300ms ease, transform 300ms ease';
+      hintEl.style.opacity = '0';
+      hintEl.style.transform = 'translate(-50%, 6px) scale(0.96)';
+      setTimeout(() => {
+        if (hintEl && hintEl.parentNode) {
+          hintEl.parentNode.removeChild(hintEl);
+        }
+        hintEl = null;
+      }, 320);
+    }
+
+    if (pages.length > 1) {
+      hintEl = document.createElement('div');
+      hintEl.id = 'swipe-onboarding-hint';
+      hintEl.className = 'swipe-onboarding-hint';
+      hintEl.setAttribute('aria-hidden', 'true');
+      hintEl.innerHTML = `
+        <div class="swipe-hint-pill">
+          <span class="swipe-hint-chevrons">‹‹</span>
+          <div class="swipe-hint-hand-track">
+            <span class="swipe-hint-tap-ring"></span>
+            <svg class="swipe-hint-hand-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11V5a1.8 1.8 0 0 1 3.6 0v5"/>
+              <path d="M12.6 9.5a1.8 1.8 0 0 1 3.4.6v2"/>
+              <path d="M16 11.5a1.8 1.8 0 0 1 3.4.6v3.2a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-5-2.7L5 16.5a1.5 1.5 0 0 1 2.4-1.8L9 16V5"/>
+            </svg>
+          </div>
+          <span class="swipe-hint-label">Swipe</span>
+        </div>
+      `;
+      stage.appendChild(hintEl);
+
+      // Clean completion on animationend or safe fallback
+      hintEl.addEventListener('animationend', (e) => {
+        if (e.animationName === 'swipeHintOverlayFade' || e.animationName === 'swipeHintReduceMotion') {
+          dismissHint();
+        }
+      });
+      setTimeout(dismissHint, 3200);
+      stage.addEventListener('pointerdown', dismissHint, { passive: true });
+    }
+
+    function setPageShadows(page, creaseOpacity, sheenOpacity, dropOpacity) {
+      if (!page) return;
+      const crease = page.querySelector('.flip-crease-shadow');
+      const sheen = page.querySelector('.flip-sheen');
+      const drop = page.querySelector('.flip-drop-shadow');
+      if (crease) crease.style.opacity = Math.max(0, Math.min(1, creaseOpacity));
+      if (sheen) sheen.style.opacity = Math.max(0, Math.min(1, sheenOpacity));
+      if (drop) drop.style.opacity = Math.max(0, Math.min(1, dropOpacity));
+    }
+
+    // ═══ REAL-TIME PHYSICAL TOUCH/DRAG GESTURE ═══
+    function startDrag(clientX, clientY) {
+      dismissHint();
+      if (isAnimating) return;
+      isDragging = true;
+      directionLocked = false;
+      dragMode = null;
+      startX = clientX;
+      startY = clientY;
+      startTime = Date.now();
+      currentDx = 0;
+      progress = 0;
+      activePage = null;
+      underPage = null;
+      stage.classList.add('is-dragging');
+    }
+
+    function updateDrag(clientX, clientY) {
+      if (!isDragging || isAnimating) return;
+
+      const dx = clientX - startX;
+      const dy = clientY - startY;
+      currentDx = dx;
+
+      // Gesture isolation: lock horizontal direction only after decisive movement
+      if (!directionLocked) {
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+          if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+            directionLocked = true; // Decisively locked into horizontal page flip
+          } else {
+            // Predominantly vertical scrolling or micro-tap
+            cancelDrag(false);
+            return;
+          }
+        } else {
+          return; // Deadzone to preserve clean tap events
+        }
+      }
+
+      const stageWidth = stage.offsetWidth || 360;
+      const dragSpan = Math.min(stageWidth * 0.75, 280);
+
+      // Initialize drag mode and setup page stacking on initial horizontal move
+      if (!dragMode) {
+        if (dx < 0) {
+          // Forward drag to Next Page
+          if (currentIndex >= pages.length - 1) {
+            // At last page, ignore/dampen forward drag so last page never peels up
+            return;
+          }
+          dragMode = 'forward';
+          activePage = pages[currentIndex];
+          underPage = pages[currentIndex + 1];
+
+          underPage.classList.remove('hidden');
+          underPage.style.transition = 'none';
+          underPage.style.transform = 'rotateY(0deg)';
+          underPage.style.zIndex = '5';
+
+          activePage.classList.remove('hidden');
+          activePage.style.transition = 'none';
+          activePage.style.zIndex = '20';
+
+        } else if (dx > 0) {
+          // Backward drag to Previous Page
+          if (currentIndex <= 0) {
+            // At Page 1, ignore/dampen right drag so Page 1 never rotates into positive angles
+            return;
+          }
+          dragMode = 'backward';
+          activePage = pages[currentIndex - 1]; // Previous page brought forward
+          underPage = pages[currentIndex];     // Current page stays underneath
+
+          underPage.classList.remove('hidden');
+          underPage.style.transition = 'none';
+          underPage.style.transform = 'rotateY(0deg)';
+          underPage.style.zIndex = '5';
+
+          activePage.classList.remove('hidden');
+          activePage.style.transition = 'none';
+          activePage.style.transform = 'rotateY(-180deg)';
+          activePage.style.zIndex = '20';
+        } else {
+          return;
+        }
+      }
+
+      // Compute strictly clamped rotation angles and natural paper curvature
+      if (dragMode === 'forward') {
+        const forwardDx = Math.min(0, dx); // Clamped so it never allows positive movement in forward mode
+        progress = Math.min(1, Math.max(0, Math.abs(forwardDx) / dragSpan));
+        const angle = -180 * progress; // Guaranteed strictly between -180deg and 0deg
+        const curlZ = Math.max(-5, Math.min(5, (dy / stageWidth) * 10)) * Math.sin(progress * Math.PI);
+        activePage.style.transform = `rotateY(${angle}deg) rotateZ(${curlZ}deg)`;
+
+        const sinProgress = Math.sin(progress * Math.PI);
+        setPageShadows(activePage, sinProgress * 0.75, sinProgress * 0.35, 0);
+        setPageShadows(underPage, 0, 0, (1 - progress) * 0.60);
+
+      } else if (dragMode === 'backward') {
+        const backwardDx = Math.max(0, dx); // Clamped so it never allows negative movement in backward mode
+        progress = Math.min(1, Math.max(0, backwardDx / dragSpan));
+        const angle = -180 + (180 * progress); // Guaranteed strictly between -180deg and 0deg (never > 0deg)
+        const curlZ = Math.max(-5, Math.min(5, (dy / stageWidth) * 10)) * Math.sin(progress * Math.PI);
+        activePage.style.transform = `rotateY(${angle}deg) rotateZ(${curlZ}deg)`;
+
+        const sinProgress = Math.sin(progress * Math.PI);
+        setPageShadows(activePage, sinProgress * 0.75, sinProgress * 0.35, 0);
+        setPageShadows(underPage, 0, 0, progress * 0.60);
+      }
+    }
+
+    function endDrag() {
+      if (!isDragging) return;
+      isDragging = false;
+      stage.classList.remove('is-dragging');
+
+      if (!dragMode || !activePage) {
+        cancelDrag(false);
+        return;
+      }
+
+      isAnimating = true;
+
+      // Compute horizontal swipe velocity (px/ms)
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = Math.abs(currentDx) / elapsed;
+
+      // Completion threshold: progress >= 0.25 OR fast flick velocity >= 0.35 px/ms
+      const shouldComplete = progress >= 0.25 || velocity >= 0.35;
+
+      const duration = 320;
+      const ease = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      const shadowEase = `opacity ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+
+      activePage.style.transition = ease;
+      const activeCrease = activePage.querySelector('.flip-crease-shadow');
+      const activeSheen = activePage.querySelector('.flip-sheen');
+      const underDrop = underPage ? underPage.querySelector('.flip-drop-shadow') : null;
+
+      if (activeCrease) activeCrease.style.transition = shadowEase;
+      if (activeSheen) activeSheen.style.transition = shadowEase;
+      if (underDrop) underDrop.style.transition = shadowEase;
+
+      let isFinished = false;
+      const finishAnimation = () => {
+        if (isFinished) return;
+        isFinished = true;
+        activePage.removeEventListener('transitionend', finishAnimation);
+
+        if (shouldComplete) {
+          if (dragMode === 'forward') {
+            activePage.classList.add('hidden');
+            activePage.style.transition = '';
+            activePage.style.transform = 'rotateY(0deg)';
+            activePage.style.zIndex = '1';
+
+            underPage.style.transition = '';
+            underPage.style.zIndex = '10';
+
+            currentIndex++;
+            if (currentCounter) currentCounter.textContent = currentIndex + 1;
+
+          } else if (dragMode === 'backward') {
+            underPage.classList.add('hidden');
+            underPage.style.transition = '';
+            underPage.style.zIndex = '1';
+
+            activePage.style.transition = '';
+            activePage.style.zIndex = '10';
+
+            currentIndex--;
+            if (currentCounter) currentCounter.textContent = currentIndex + 1;
+          }
+        } else {
+          // Cancelled / Snapped back
+          if (dragMode === 'forward') {
+            underPage.classList.add('hidden');
+            underPage.style.transition = '';
+            underPage.style.zIndex = '1';
+
+            activePage.style.transition = '';
+            activePage.style.zIndex = '10';
+
+          } else if (dragMode === 'backward') {
+            activePage.classList.add('hidden');
+            activePage.style.transition = '';
+            activePage.style.transform = 'rotateY(0deg)';
+            activePage.style.zIndex = '1';
+
+            underPage.style.transition = '';
+            underPage.style.zIndex = '10';
+          }
+        }
+
+        cleanUpAfterFlip();
+      };
+
+      activePage.addEventListener('transitionend', finishAnimation);
+      setTimeout(finishAnimation, 380); // Safety fallback timeout: guaranteed release
+
+      if (shouldComplete) {
+        if (dragMode === 'forward') {
+          activePage.style.transform = 'rotateY(-180deg) rotateZ(0deg)';
+        } else if (dragMode === 'backward') {
+          activePage.style.transform = 'rotateY(0deg) rotateZ(0deg)';
+        }
+        setPageShadows(activePage, 0, 0, 0);
+        if (underPage) setPageShadows(underPage, 0, 0, 0);
+
+      } else {
+        if (dragMode === 'forward') {
+          activePage.style.transform = 'rotateY(0deg) rotateZ(0deg)';
+        } else if (dragMode === 'backward') {
+          activePage.style.transform = 'rotateY(-180deg) rotateZ(0deg)';
+        }
+        setPageShadows(activePage, 0, 0, 0);
+        if (underPage) setPageShadows(underPage, 0, 0, 0);
+      }
+    }
+
+    function cancelDrag(restoreInitial = true) {
+      isDragging = false;
+      dragMode = null;
+      stage.classList.remove('is-dragging');
+      if (restoreInitial) {
+        initPages();
+      }
+    }
+
+    function cleanUpAfterFlip() {
+      pages.forEach(p => {
+        const c = p.querySelector('.flip-crease-shadow');
+        const s = p.querySelector('.flip-sheen');
+        const d = p.querySelector('.flip-drop-shadow');
+        if (c) c.style.transition = '';
+        if (s) s.style.transition = '';
+        if (d) d.style.transition = '';
+      });
+      activePage = null;
+      underPage = null;
+      dragMode = null;
+      progress = 0;
+      isAnimating = false;
+    }
+
+    // ═══ PROGRAMMATIC / ARROW BUTTON FLIP ═══
+    function animateFlipTo(targetIndex) {
+      dismissHint();
+      if (isAnimating || isDragging) return;
+      if (targetIndex === currentIndex || targetIndex < 0 || targetIndex >= pages.length) return;
+
+      isAnimating = true;
+      const duration = 340;
+      const ease = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      const shadowEase = `opacity ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+
+      if (targetIndex > currentIndex) {
+        // Forward turn to next page
+        const cur = pages[currentIndex];
+        const nxt = pages[targetIndex];
+
+        nxt.classList.remove('hidden');
+        nxt.style.transition = 'none';
+        nxt.style.transform = 'rotateY(0deg)';
+        nxt.style.zIndex = '5';
+        setPageShadows(nxt, 0, 0, 0.60);
+
+        cur.classList.remove('hidden');
+        cur.style.transition = 'none';
+        cur.style.transform = 'rotateY(0deg)';
+        cur.style.zIndex = '20';
+        setPageShadows(cur, 0, 0, 0);
+
+        void cur.offsetHeight; // force reflow
+
+        cur.style.transition = ease;
+        cur.style.transform = 'rotateY(-180deg)';
+        const curCrease = cur.querySelector('.flip-crease-shadow');
+        const curSheen = cur.querySelector('.flip-sheen');
+        const nxtDrop = nxt.querySelector('.flip-drop-shadow');
+
+        if (curCrease) { curCrease.style.transition = shadowEase; curCrease.style.opacity = '0.70'; }
+        if (curSheen) { curSheen.style.transition = shadowEase; curSheen.style.opacity = '0.30'; }
+        if (nxtDrop) { nxtDrop.style.transition = shadowEase; nxtDrop.style.opacity = '0'; }
+
+        let isFinished = false;
+        const finish = () => {
+          if (isFinished) return;
+          isFinished = true;
+          cur.removeEventListener('transitionend', finish);
+
+          cur.classList.add('hidden');
+          cur.style.transition = '';
+          cur.style.transform = 'rotateY(0deg)';
+          cur.style.zIndex = '1';
+          setPageShadows(cur, 0, 0, 0);
+
+          nxt.style.transition = '';
+          nxt.style.zIndex = '10';
+          setPageShadows(nxt, 0, 0, 0);
+
+          currentIndex = targetIndex;
+          if (currentCounter) currentCounter.textContent = currentIndex + 1;
+          cleanUpAfterFlip();
+        };
+
+        cur.addEventListener('transitionend', finish);
+        setTimeout(finish, 380);
+
+      } else {
+        // Backward turn to previous page
+        const cur = pages[currentIndex];
+        const prv = pages[targetIndex];
+
+        cur.style.transition = 'none';
+        cur.style.transform = 'rotateY(0deg)';
+        cur.style.zIndex = '5';
+        setPageShadows(cur, 0, 0, 0);
+
+        prv.classList.remove('hidden');
+        prv.style.transition = 'none';
+        prv.style.transform = 'rotateY(-180deg)';
+        prv.style.zIndex = '20';
+        setPageShadows(prv, 0.70, 0.30, 0);
+
+        void prv.offsetHeight; // force reflow
+
+        prv.style.transition = ease;
+        prv.style.transform = 'rotateY(0deg)';
+        const prvCrease = prv.querySelector('.flip-crease-shadow');
+        const prvSheen = prv.querySelector('.flip-sheen');
+        const curDrop = cur.querySelector('.flip-drop-shadow');
+
+        if (prvCrease) { prvCrease.style.transition = shadowEase; prvCrease.style.opacity = '0'; }
+        if (prvSheen) { prvSheen.style.transition = shadowEase; prvSheen.style.opacity = '0'; }
+        if (curDrop) { curDrop.style.transition = shadowEase; curDrop.style.opacity = '0.60'; }
+
+        let isFinished = false;
+        const finish = () => {
+          if (isFinished) return;
+          isFinished = true;
+          prv.removeEventListener('transitionend', finish);
+
+          cur.classList.add('hidden');
+          cur.style.transition = '';
+          cur.style.zIndex = '1';
+          setPageShadows(cur, 0, 0, 0);
+
+          prv.style.transition = '';
+          prv.style.zIndex = '10';
+          setPageShadows(prv, 0, 0, 0);
+
+          currentIndex = targetIndex;
+          if (currentCounter) currentCounter.textContent = currentIndex + 1;
+          cleanUpAfterFlip();
+        };
+
+        prv.addEventListener('transitionend', finish);
+        setTimeout(finish, 380);
+      }
+    }
+
+    // ═══ TOUCH EVENT LISTENERS (MOBILE DEVICES) ═══
+    stage.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      startDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    stage.addEventListener('touchmove', (e) => {
+      if (!isDragging) return;
+      if (directionLocked) {
+        // Prevent background vertical page scroll and browser gesture interference during horizontal flip
+        if (e.cancelable) e.preventDefault();
+      }
+      updateDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    stage.addEventListener('touchend', (e) => {
+      endDrag();
+    }, { passive: true });
+
+    stage.addEventListener('touchcancel', () => {
+      cancelDrag(true);
+    }, { passive: true });
+
+    // ═══ MOUSE DRAG EVENT LISTENERS (DESKTOP TESTING) ═══
+    stage.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return; // Primary left click only
+      // Don't intercept interactive links or buttons inside page
+      if (e.target.closest('a, button, input, select, textarea')) return;
+      startDrag(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      updateDrag(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!isDragging) return;
+      endDrag();
+    });
+
+    // ═══ BUTTON & KEYBOARD CONTROLS ═══
+    document.querySelector('[data-prev]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      animateFlipTo(currentIndex - 1);
+    });
+
+    document.querySelector('[data-next]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      animateFlipTo(currentIndex + 1);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        animateFlipTo(currentIndex + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        animateFlipTo(currentIndex - 1);
+      }
+    });
+
+  })();
+</script>

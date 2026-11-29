@@ -1,0 +1,36 @@
+{% extends "auth/base_auth.html" %}
+
+{% block title %}Create account — MenuFlow{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-xl font-semibold tracking-tight">Create your account</h1>
+  <p class="text-sm dash-text-muted mt-1">Set up your restaurant workspace in minutes.</p>
+</div>
+
+<form method="post" class="space-y-4" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
+      {{ form.non_field_errors.0 }}
+    </div>
+  {% endif %}
+  {% for field in form %}
+    <div>
+      <label for="{{ field.id_for_label }}" class="block text-xs font-medium mb-1.5">
+        {{ field.label }}{% if field.field.required %} *{% endif %}
+      </label>
+      {{ field }}
+      {% if field.errors %}<p class="text-xs text-rose-500 mt-1">{{ field.errors.0 }}</p>{% endif %}
+    </div>
+  {% endfor %}
+  <button type="submit" class="w-full py-2.5 rounded-lg text-sm font-medium dash-btn-primary">
+    Create account
+  </button>
+</form>
+
+<p class="text-center text-sm dash-text-muted mt-6">
+  Already have an account?
+  <a href="{% url 'menus:login' %}" class="font-medium hover:underline" style="color: var(--accent-text);">Sign in</a>
+</p>
+{% endblock %}

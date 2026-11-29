@@ -1,0 +1,85 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}All Restaurants — MenuFlow Admin{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Restaurants</h1>
+    <p class="text-sm dash-text-muted mt-0.5">Manage multiple restaurant profiles and switch active workspaces.</p>
+  </div>
+  <a href="{% url 'menus:restaurant_create' %}" class="inline-flex items-center justify-center px-4 py-2 rounded-lg text-xs font-medium dash-btn-primary">
+    + Add Restaurant
+  </a>
+</div>
+
+<div class="dash-card rounded-xl overflow-hidden">
+  {% if restaurants %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm dash-table">
+        <thead>
+          <tr class="text-xs uppercase tracking-wider">
+            <th class="px-5 py-3 font-medium">Restaurant</th>
+            <th class="px-5 py-3 font-medium">Public URL</th>
+            <th class="px-5 py-3 font-medium">Categories</th>
+            <th class="px-5 py-3 font-medium">Items</th>
+            <th class="px-5 py-3 font-medium">Public Theme</th>
+            <th class="px-5 py-3 font-medium text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rest in restaurants %}
+          <tr>
+            <td class="px-5 py-3.5">
+              <div class="flex items-center gap-3">
+                {% if rest.logo %}
+                  <img src="{{ rest.logo.url }}" alt="{{ rest.name }}" class="w-9 h-9 rounded-lg object-cover shrink-0">
+                {% else %}
+                  <div class="w-9 h-9 rounded-lg dash-muted-box flex items-center justify-center text-xs font-semibold shrink-0">
+                    {{ rest.name|slice:":1"|upper }}
+                  </div>
+                {% endif %}
+                <div>
+                  <div class="font-medium flex items-center gap-2">
+                    {{ rest.name }}
+                    {% if active_restaurant and rest.id == active_restaurant.id %}
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold dash-badge-accent">Active</span>
+                    {% endif %}
+                  </div>
+                  <div class="text-xs dash-text-muted">{{ rest.contact_number|default:"No phone" }}</div>
+                </div>
+              </div>
+            </td>
+            <td class="px-5 py-3.5 text-xs">
+              <a href="{% url 'menus:public_menu' rest.slug %}" target="_blank" class="hover:underline" style="color: var(--accent-text);">
+                /menu/{{ rest.slug }}/
+              </a>
+            </td>
+            <td class="px-5 py-3.5 text-xs">{{ rest.category_count }}</td>
+            <td class="px-5 py-3.5 text-xs">{{ rest.item_count }}</td>
+            <td class="px-5 py-3.5 text-xs">{{ rest.public_theme_config.get_theme_display|default:"Modern Minimal" }}</td>
+            <td class="px-5 py-3.5 text-xs text-right">
+              <div class="inline-flex items-center gap-2">
+                {% if not active_restaurant or rest.id != active_restaurant.id %}
+                  <a href="{% url 'menus:switch_restaurant' rest.id %}" class="px-2.5 py-1 rounded dash-btn-secondary">Select</a>
+                {% endif %}
+                <a href="{% url 'menus:restaurant_edit' rest.pk %}" class="px-2.5 py-1 rounded dash-btn-secondary">Edit</a>
+                <form method="post" action="{% url 'menus:restaurant_delete' rest.pk %}"
+                      onsubmit="return confirm('Delete {{ rest.name }} and all its categories and items?');">
+                  {% csrf_token %}
+                  <button type="submit" class="px-2.5 py-1 rounded border border-rose-500/30 text-rose-500 hover:bg-rose-500/10">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="p-8 text-center text-sm dash-text-muted">
+      No restaurants found. <a href="{% url 'menus:restaurant_create' %}" class="underline" style="color: var(--accent-text);">Create one now</a>.
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,256 @@
+{% extends "base_dashboard.html" %}
+{% load menu_extras %}
+
+{% block title %}Overview — MenuFlow Admin{% endblock %}
+
+{% block overview_order_notifications %}
+<div id="overview-order-controls">
+  <div id="order-notification-dock" class="order-notification-dock">
+    <div id="order-notification-controls" class="order-notification-controls">
+      <button id="order-notification-toggle" type="button" class="order-notification-toggle"
+              aria-expanded="false" aria-controls="order-notification-banner"
+              aria-label="Open latest pending order notification">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 004 0"/>
+        </svg>
+        <span>Orders</span>
+        <span id="order-notification-count" class="order-notification-count{% if not pending_orders_count %} is-empty{% endif %}">
+          {{ pending_orders_count|default:0 }}
+        </span>
+      </button>
+      <button id="order-notification-mute" type="button" class="order-notification-mute"
+              aria-pressed="false" aria-label="Mute new-order popups">
+        Mute
+      </button>
+    </div>
+
+    <aside id="order-notification-banner" class="order-notification-banner" hidden
+           role="status" aria-live="polite" aria-atomic="true">
+      <div class="order-notification-content">
+        <div class="order-notification-heading">
+          <span class="order-notification-new-badge">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 8v4l2.5 2.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            New Order
+          </span>
+          <button id="order-notification-close" type="button" class="order-notification-close"
+                  aria-label="Close order notification">&times;</button>
+        </div>
+        <div class="order-notification-detail-row">
+          <div class="order-notification-details">
+            <strong id="order-notification-code" class="order-notification-code"></strong>
+            <span id="order-notification-customer" class="order-notification-customer"></span>
+          </div>
+          <div class="order-notification-total-wrap">
+            <strong id="order-notification-total" class="order-notification-total"></strong>
+            <a id="order-notification-view" class="order-notification-view"
+               href="{% url 'menus:order_list' %}">View Order</a>
+          </div>
+        </div>
+      </div>
+      <div class="order-notification-progress" aria-hidden="true"></div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+{% if not restaurant %}
+  <div class="dash-card rounded-2xl p-8 text-center max-w-lg mx-auto mt-10">
+    <h1 class="text-xl font-semibold tracking-tight mb-2">Welcome to MenuFlow</h1>
+    <p class="text-sm dash-text-secondary mb-6">
+      Create your first restaurant profile to start building dynamic categories, menu items, and QR menus.
+    </p>
+    <a href="{% url 'menus:restaurant_create' %}" class="inline-flex items-center px-4 py-2.5 rounded-xl text-sm font-medium dash-btn-primary">
+      Create Restaurant Profile
+    </a>
+  </div>
+{% else %}
+  <!-- Dashboard Header -->
+  <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-4 mb-7">
+    <div class="min-w-0">
+      <h1 class="text-2xl font-semibold tracking-[-0.02em] dash-text-primary truncate">{{ restaurant.name }}</h1>
+      <p class="text-xs dash-text-muted mt-1 flex flex-wrap items-center gap-1.5">
+        <span>Public Menu URL:</span>
+        <a href="{{ restaurant.get_public_menu_url }}" target="_blank"
+           class="font-medium underline decoration-slate-400/50 underline-offset-2 hover:decoration-current transition-colors truncate max-w-full"
+           style="color: var(--accent-text);">
+          {{ public_url }}
+        </a>
+      </p>
+    </div>
+    <div id="dashboard-order-notification-slot" class="order-notification-slot"></div>
+    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+      <div id="dashboard-order-notification-controls-slot" class="order-notification-controls-slot"></div>
+      <a href="{% url 'menus:item_create' %}" class="px-4 py-2.5 rounded-xl text-xs font-medium dash-btn-primary">
+        + Add Menu Item
+      </a>
+      <a href="{% url 'menus:public_menu' restaurant.slug %}" target="_blank" class="px-4 py-2.5 rounded-xl text-xs font-medium dash-btn-secondary">
+        Preview Public Menu
+      </a>
+    </div>
+  </div>
+
+  <!-- Metrics Grid -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
+    <div class="dash-card dash-card-interactive rounded-2xl p-5 flex flex-col justify-between">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium dash-text-muted">Menu Categories</span>
+        <span class="w-2 h-2 rounded-full opacity-75" style="background-color: var(--prism-accent);"></span>
+      </div>
+      <div class="text-[26px] leading-tight font-semibold tracking-tight tabular-nums mt-2.5 dash-text-primary">
+        {{ total_categories }}
+      </div>
+      <a href="{% url 'menus:category_list' %}" class="text-xs font-medium mt-3 inline-flex items-center gap-1 hover:underline" style="color: var(--accent-text);">
+        <span>Manage categories</span>
+        <span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
+
+    <div class="dash-card dash-card-interactive rounded-2xl p-5 flex flex-col justify-between">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium dash-text-muted">Total Menu Items</span>
+        <span class="w-2 h-2 rounded-full bg-slate-400/70"></span>
+      </div>
+      <div class="text-[26px] leading-tight font-semibold tracking-tight tabular-nums mt-2.5 dash-text-primary">
+        {{ total_items }}
+      </div>
+      <div class="text-xs dash-text-muted mt-3">{{ discounted_count }} on discount</div>
+    </div>
+
+    <div class="dash-card dash-card-interactive rounded-2xl p-5 flex flex-col justify-between">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium dash-text-muted">Availability</span>
+        <span class="w-2 h-2 rounded-full bg-emerald-500/80"></span>
+      </div>
+      <div class="text-[26px] leading-tight font-semibold tracking-tight tabular-nums mt-2.5 dash-text-primary">
+        {{ available_count }} <span class="text-sm font-normal dash-text-muted">/ {{ total_items }}</span>
+      </div>
+      <div class="text-xs dash-text-muted mt-3">{{ out_of_stock_count }} out of stock</div>
+    </div>
+
+    <div class="dash-card dash-card-interactive rounded-2xl p-5 flex flex-col justify-between">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium dash-text-muted">Active Public Theme</span>
+        <span class="w-2 h-2 rounded-full opacity-75" style="background-color: var(--prism-accent);"></span>
+      </div>
+      <div class="text-base font-semibold tracking-tight mt-2.5 dash-text-primary leading-snug">
+        {{ public_theme_label }}
+      </div>
+      <a href="{% url 'menus:public_theme_settings' %}" class="text-xs font-medium mt-3 inline-flex items-center gap-1 hover:underline" style="color: var(--accent-text);">
+        <span>Change theme</span>
+        <span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Recent Menu Items -->
+    <div class="lg:col-span-2 dash-card rounded-2xl overflow-hidden flex flex-col">
+      <div class="px-5 py-4 border-b dash-border flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold tracking-tight dash-text-primary">Recently Updated Items</h2>
+          <p class="text-[11px] dash-text-muted mt-0.5">Latest edits synced live to your digital menu</p>
+        </div>
+        <a href="{% url 'menus:item_list' %}" class="text-xs font-medium hover:underline shrink-0" style="color: var(--accent-text);">View all</a>
+      </div>
+      {% if recent_items %}
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm dash-table">
+            <thead>
+              <tr class="uppercase">
+                <th class="px-5 py-3 font-semibold">Item</th>
+                <th class="px-5 py-3 font-semibold">Category</th>
+                <th class="px-5 py-3 font-semibold">Price</th>
+                <th class="px-5 py-3 font-semibold text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in recent_items %}
+              <tr>
+                <td class="px-5 py-3.5">
+                  <div class="flex items-center gap-3">
+                    {% if item.image %}
+                      <img src="{{ item.image.url }}" alt="{{ item.name }}"
+                           class="w-10 h-10 rounded-xl object-cover shrink-0 border border-slate-900/[0.06] shadow-sm">
+                    {% else %}
+                      <div class="w-10 h-10 rounded-xl dash-muted-box flex items-center justify-center text-[11px] font-medium dash-text-muted shrink-0">
+                        Img
+                      </div>
+                    {% endif %}
+                    <a href="{% url 'menus:item_edit' item.pk %}" class="font-medium text-[13px] dash-text-primary hover:underline underline-offset-2">
+                      {{ item.name }}
+                    </a>
+                  </div>
+                </td>
+                <td class="px-5 py-3.5 dash-text-secondary text-xs">{{ item.category.name }}</td>
+                <td class="px-5 py-3.5 text-xs font-medium tabular-nums whitespace-nowrap">
+                  {% if item.has_discount %}
+                    <span class="dash-text-primary font-semibold">{{ item.discount_price|currency }}</span>
+                    <span class="line-through dash-text-muted ml-1 text-[11px]">{{ item.regular_price|currency }}</span>
+                  {% else %}
+                    <span class="dash-text-primary">{{ item.regular_price|currency }}</span>
+                  {% endif %}
+                </td>
+                <td class="px-5 py-3.5 text-xs text-right whitespace-nowrap">
+                  {% if item.is_available %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/[0.12] text-emerald-700 border border-emerald-600/15">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                      Available
+                    </span>
+                  {% else %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/[0.12] text-rose-700 border border-rose-600/15">
+                      <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
+                      Out of Stock
+                    </span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="p-8 text-center text-sm dash-text-muted">
+          No menu items yet. <a href="{% url 'menus:item_create' %}" class="underline" style="color: var(--accent-text);">Add your first item</a>.
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Quick QR & Theme Summary -->
+    <div class="space-y-4">
+      <div class="dash-card rounded-2xl p-5">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-semibold tracking-tight dash-text-primary">QR Menu Access</h2>
+            <p class="text-xs dash-text-muted mt-0.5">Scan or share with dine-in customers.</p>
+          </div>
+        </div>
+        <div class="flex justify-center p-4 bg-white qr-code-surface rounded-xl border border-slate-900/[0.07] shadow-[0_2px_10px_rgba(15,23,42,0.04)] mb-4">
+          <img src="{% url 'menus:qr_code_image' %}" alt="QR Code for {{ restaurant.name }}" class="w-36 h-36 object-contain">
+        </div>
+        <div class="flex gap-2.5">
+          <a href="{% url 'menus:qr_code' %}" class="flex-1 text-center py-2.5 rounded-xl text-xs font-medium dash-btn-secondary">
+            Manage QR
+          </a>
+          <a href="{% url 'menus:qr_code_image' %}?download=1" class="flex-1 text-center py-2.5 rounded-xl text-xs font-medium dash-btn-primary">
+            Download PNG
+          </a>
+        </div>
+      </div>
+
+      <div class="dash-card rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold tracking-tight dash-text-primary">Dashboard Appearance</h2>
+          <a href="{% url 'menus:dashboard_theme_settings' %}" class="text-xs font-medium hover:underline" style="color: var(--accent-text);">Switch</a>
+        </div>
+        <div class="flex items-center gap-2 text-xs dash-text-muted">
+          <span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--prism-accent);"></span>
+          <span>Active: <strong class="dash-text-primary font-medium">{{ dashboard_theme_label }}</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

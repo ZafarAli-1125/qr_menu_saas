@@ -1,0 +1,125 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}{{ page_title }} — MenuFlow Admin{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">{{ page_title }}</h1>
+    <p class="text-sm dash-text-muted mt-0.5">Configure branding, contact details, hours, and social links shown on your public QR menu.</p>
+  </div>
+  {% if not is_create and restaurant %}
+    <a href="{% url 'menus:public_menu' restaurant.slug %}" target="_blank"
+       class="px-3.5 py-2 rounded-lg text-xs font-medium dash-btn-secondary self-start">
+      View Public Menu &rarr;
+    </a>
+  {% endif %}
+</div>
+
+<form method="post" enctype="multipart/form-data" class="dash-form space-y-6">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="dash-card rounded-lg p-4 border-rose-400 text-rose-600 text-sm">
+      {{ form.non_field_errors }}
+    </div>
+  {% endif %}
+
+  <div class="dash-card rounded-xl p-6 space-y-5">
+    <h2 class="text-sm font-semibold border-b dash-border pb-3">Basic Information</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Restaurant Name *</label>
+        {{ form.name }}
+        {% if form.name.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.name.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Public URL Slug</label>
+        {{ form.slug }}
+        <p class="text-[11px] dash-text-muted mt-1">{{ form.slug.help_text }}</p>
+        {% if form.slug.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.slug.errors.0 }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-medium mb-1.5">Restaurant Description</label>
+      {{ form.description }}
+      {% if form.description.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.description.errors.0 }}</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="dash-card rounded-xl p-6 space-y-5">
+    <h2 class="text-sm font-semibold border-b dash-border pb-3">Branding &amp; Imagery</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Restaurant Logo</label>
+        {% if not is_create and restaurant.logo %}
+          <div class="mb-3 flex items-center gap-3">
+            <img src="{{ restaurant.logo.url }}" alt="Logo" class="w-14 h-14 rounded-lg object-cover border dash-border">
+            <span class="text-xs dash-text-muted">Current logo</span>
+          </div>
+        {% endif %}
+        {{ form.logo }}
+        {% if form.logo.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.logo.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Cover Banner</label>
+        {% if not is_create and restaurant.cover_banner %}
+          <div class="mb-3">
+            <img src="{{ restaurant.cover_banner.url }}" alt="Banner" class="w-full h-24 rounded-lg object-cover border dash-border">
+          </div>
+        {% endif %}
+        {{ form.cover_banner }}
+        {% if form.cover_banner.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.cover_banner.errors.0 }}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="dash-card rounded-xl p-6 space-y-5">
+    <h2 class="text-sm font-semibold border-b dash-border pb-3">Contact, Location &amp; Hours</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Contact Number</label>
+        {{ form.contact_number }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Opening Hours</label>
+        {{ form.opening_hours }}
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs font-medium mb-1.5">Address</label>
+      {{ form.address }}
+    </div>
+  </div>
+
+  <div class="dash-card rounded-xl p-6 space-y-5">
+    <h2 class="text-sm font-semibold border-b dash-border pb-3">Social Media Links</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Instagram URL</label>
+        {{ form.instagram_url }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Facebook URL</label>
+        {{ form.facebook_url }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">X / Twitter URL</label>
+        {{ form.twitter_url }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Website URL</label>
+        {{ form.website_url }}
+      </div>
+    </div>
+  </div>
+
+  <div class="flex items-center justify-end gap-3">
+    <a href="{% url 'menus:restaurant_list' %}" class="px-4 py-2 rounded-lg text-xs font-medium dash-btn-secondary">Cancel</a>
+    <button type="submit" class="px-5 py-2 rounded-lg text-xs font-medium dash-btn-primary">
+      {% if is_create %}Create Restaurant{% else %}Save Profile Changes{% endif %}
+    </button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,68 @@
+<script>
+  (function () {
+    const searchInput = document.getElementById('menu-search-input');
+    const clearBtn = document.getElementById('menu-search-clear');
+    const categoryButtons = document.querySelectorAll('[data-category-filter]');
+    const sections = document.querySelectorAll('[data-menu-section]');
+    const noResultsEl = document.getElementById('menu-no-results');
+
+    let activeCategory = 'all';
+
+    function applyFilters() {
+      const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', query.length === 0);
+      }
+
+      let visibleTotal = 0;
+
+      sections.forEach((section) => {
+        const secId = section.getAttribute('data-menu-section');
+        const categoryMatches = activeCategory === 'all' || activeCategory === secId;
+        const cards = section.querySelectorAll('[data-menu-item]');
+        let sectionVisibleCount = 0;
+
+        cards.forEach((card) => {
+          const text = (card.getAttribute('data-search-text') || '').toLowerCase();
+          const matchesQuery = !query || text.includes(query);
+          const show = categoryMatches && matchesQuery;
+          card.classList.toggle('hidden', !show);
+          if (show) {
+            sectionVisibleCount++;
+            visibleTotal++;
+          }
+        });
+
+        section.classList.toggle('hidden', sectionVisibleCount === 0);
+      });
+
+      if (noResultsEl) {
+        noResultsEl.classList.toggle('hidden', visibleTotal > 0 || sections.length === 0);
+      }
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', applyFilters);
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        applyFilters();
+        searchInput.focus();
+      });
+    }
+
+    categoryButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCategory = btn.getAttribute('data-category-filter');
+        categoryButtons.forEach((b) => {
+          const isSelected = b === btn;
+          b.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+          b.classList.toggle('is-active-cat', isSelected);
+        });
+        applyFilters();
+      });
+    });
+  })();
+</script>

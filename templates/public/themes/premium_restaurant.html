@@ -1,0 +1,177 @@
+{% extends "base_public.html" %}
+{% load menu_extras %}
+
+{% block theme_fonts %}
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+{% endblock %}
+
+{% block extra_head %}
+  <style>
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background-color: #faf7f2;
+      color: #1f1b18;
+    }
+    .font-serif-display { font-family: 'Playfair Display', Georgia, serif; }
+    .prem-cat-btn.is-active-cat {
+      background-color: #1f1b18;
+      color: #faf7f2;
+      border-color: #1f1b18;
+    }
+  </style>
+{% endblock %}
+
+{% block body_class %}antialiased{% endblock %}
+
+{% block content %}
+<!-- Full-Bleed Fine Dining Hero -->
+<header class="relative bg-[#1f1b18] text-white">
+  <div class="relative h-64 sm:h-80 overflow-hidden">
+    {% if restaurant.cover_banner %}
+      <img src="{{ restaurant.cover_banner.url }}" alt="{{ restaurant.name }}" class="w-full h-full object-cover opacity-55">
+    {% else %}
+      <div class="w-full h-full bg-gradient-to-b from-[#2c2520] to-[#1f1b18]"></div>
+    {% endif %}
+    <div class="absolute inset-0 bg-gradient-to-t from-[#1f1b18] via-[#1f1b18]/50 to-transparent"></div>
+
+    <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+      {% if restaurant.logo %}
+        <img src="{{ restaurant.logo.url }}" alt="{{ restaurant.name }} Logo"
+             class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-2 border-[#c8a97e]/70 shadow-lg mb-3 bg-white">
+      {% endif %}
+      <h1 class="font-serif-display text-3xl sm:text-4xl font-semibold tracking-wide text-[#faf7f2]">
+        {{ restaurant.name }}
+      </h1>
+      {% if restaurant.description %}
+        <p class="text-xs sm:text-sm text-[#e5ddd3] max-w-xl mt-2 leading-relaxed">{{ restaurant.description }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Editorial Info Strip -->
+  <div class="border-t border-white/10 bg-[#181411]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-1.5 text-xs text-[#d6ccc0]">
+      {% if restaurant.opening_hours %}
+        <span>Hours: {{ restaurant.opening_hours }}</span>
+      {% endif %}
+      {% if restaurant.address %}
+        <span>Address: {{ restaurant.address }}</span>
+      {% endif %}
+      {% if restaurant.contact_number %}
+        <span>Reservations: <a href="tel:{{ restaurant.contact_number }}" class="text-[#c8a97e] hover:underline">{{ restaurant.contact_number }}</a></span>
+      {% endif %}
+      {% for social in restaurant.social_links %}
+        <a href="{{ social.url }}" target="_blank" rel="noopener" class="text-[#c8a97e] hover:underline">{{ social.label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+</header>
+
+<!-- Sticky Search & Refined Category Navigation -->
+<div class="sticky top-0 z-20 bg-[#faf7f2]/95 backdrop-blur border-b border-[#e8e0d5]">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+    {% if menu_sections %}
+      <nav class="flex items-center gap-2 overflow-x-auto no-scrollbar" aria-label="Menu Categories">
+        <button type="button" data-category-filter="all" aria-pressed="true"
+                class="prem-cat-btn is-active-cat shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border border-[#d8cfc2] text-[#4b423a] transition-colors">
+          All Courses
+        </button>
+        {% for sec in menu_sections %}
+          <button type="button" data-category-filter="{{ sec.category.id }}" aria-pressed="false"
+                  class="prem-cat-btn shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border border-[#d8cfc2] text-[#4b423a] hover:border-[#1f1b18] transition-colors">
+            {{ sec.category.name }}
+          </button>
+        {% endfor %}
+      </nav>
+    {% endif %}
+
+    <div class="relative sm:w-64 shrink-0">
+      <input id="menu-search-input" type="search" placeholder="Search the menu..."
+             class="w-full pl-3.5 pr-9 py-1.5 text-xs sm:text-sm bg-white border border-[#d8cfc2] rounded-full focus:outline-none focus:border-[#1f1b18]">
+      <button id="menu-search-clear" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#7c7065]">Clear</button>
+    </div>
+  </div>
+</div>
+
+<!-- Large Photography Showcase Grid -->
+<main class="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-14">
+  {% if menu_sections %}
+    {% for sec in menu_sections %}
+      <section data-menu-section="{{ sec.category.id }}">
+        <div class="flex items-center gap-4 mb-6">
+          <div class="h-px flex-1 bg-[#e2d9cd]"></div>
+          <h2 class="font-serif-display text-2xl font-semibold text-[#1f1b18] tracking-wide">{{ sec.category.name }}</h2>
+          <div class="h-px flex-1 bg-[#e2d9cd]"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {% for item in sec.items %}
+            <article data-menu-item
+                     data-search-text="{{ item.name }} {{ item.description }} {{ sec.category.name }} {% if item.is_veg %}veg{% endif %} {% if item.is_spicy %}spicy{% endif %} {% if item.is_popular %}popular{% endif %}"
+                     class="bg-white rounded-2xl overflow-hidden border border-[#eae2d6] shadow-sm hover:shadow-md transition-shadow flex flex-col {% if not item.is_available %}opacity-65{% endif %}">
+              <div class="relative aspect-[4/3] bg-[#f1ece4] overflow-hidden">
+                {% if item.image %}
+                  <img src="{{ item.image.url }}" alt="{{ item.name }}" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300">
+                {% else %}
+                  <div class="w-full h-full flex items-center justify-center text-xs text-[#9c8f82]">No Photography</div>
+                {% endif %}
+
+                {% if item.is_popular %}
+                  <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-semibold tracking-wide uppercase bg-[#1f1b18]/90 text-[#c8a97e]">
+                    Chef's Pick
+                  </span>
+                {% endif %}
+
+                {% if not item.is_available %}
+                  <div class="absolute inset-0 bg-black/45 flex items-center justify-center">
+                    <span class="px-3 py-1 rounded-full bg-white/95 text-[#1f1b18] text-xs font-semibold">Out of Stock</span>
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="p-5 flex-1 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-serif-display text-lg font-semibold text-[#1f1b18] leading-snug">{{ item.name }}</h3>
+                    <div class="text-right shrink-0">
+                      {% if item.has_discount %}
+                        <div class="text-base font-bold text-[#9a7b4f]">{{ item.discount_price|currency }}</div>
+                        <div class="text-xs text-[#9c8f82] line-through">{{ item.regular_price|currency }}</div>
+                      {% else %}
+                        <div class="text-base font-bold text-[#1f1b18]">{{ item.regular_price|currency }}</div>
+                      {% endif %}
+                    </div>
+                  </div>
+                  {% if item.description %}
+                    <p class="text-xs text-[#6b6056] mt-2 leading-relaxed">{{ item.description }}</p>
+                  {% endif %}
+                </div>
+
+                <div class="flex items-center justify-between pt-4 mt-4 border-t border-[#f2ece4] text-[11px]">
+                  <div class="flex items-center gap-1.5">
+                    {% if item.is_veg %}
+                      <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-medium">Veg</span>
+                    {% endif %}
+                    {% if item.is_spicy %}
+                      <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-800 font-medium">Spicy</span>
+                    {% endif %}
+                  </div>
+                  <span class="{% if item.is_available %}text-emerald-700{% else %}text-rose-700{% endif %} font-medium">
+                    {% if item.is_available %}Available{% else %}Unavailable{% endif %}
+                  </span>
+                </div>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+
+    <div id="menu-no-results" class="hidden py-12 text-center text-sm text-[#6b6056]">
+      No dishes match your search.
+    </div>
+  {% else %}
+    {% include "public/partials/empty_menu.html" %}
+  {% endif %}
+</main>
+{% endblock %}

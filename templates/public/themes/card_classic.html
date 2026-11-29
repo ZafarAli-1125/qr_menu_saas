@@ -1,0 +1,194 @@
+{% load menu_extras %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ restaurant.name }} — Menu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      margin: 0;
+      background: #1c1c1e;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-[#f3f4f6] p-1.5 sm:p-3 m-0 font-sans">
+  <main class="w-full max-w-[400px] h-full max-h-[780px] rounded-xl shadow-xl overflow-hidden flex flex-col bg-white relative">
+
+    <!-- ═══ MAIN CONTENT AREA (3D FLIP CONTAINER) ═══ -->
+    <div class="relative flex-1 overflow-hidden flex flex-col">
+      <section id="menu-pages" class="relative flex-1 overflow-hidden h-full">
+        {% for page in pages %}
+          <div class="menu-page page absolute inset-0 w-full h-full overflow-hidden {% if not forloop.first %}hidden{% endif %}"
+               data-page="{{ forloop.counter0 }}">
+
+            <!-- ═══ FRONT FACE (OPAQUE FULL-WIDTH SHEET WITH EMBEDDED GREEN SIDEBAR) ═══ -->
+            <div class="page-front absolute inset-0 w-full h-full bg-white overflow-hidden flex flex-col">
+
+              <!-- ═══ EMBEDDED RIGHT GREEN SIDEBAR ═══ -->
+              <aside class="absolute top-0 right-0 w-[31%] h-[98%] bg-[#2E5A1C] rounded-bl-[64px] z-0 flex flex-col justify-between py-2.5 pr-2 pl-4 pointer-events-none select-none">
+                <!-- Top of Green Sidebar: Restaurant Branding -->
+                <div class="flex flex-col items-end">
+                  {% if restaurant.logo %}
+                    <img src="{{ restaurant.logo.url }}" alt="Logo"
+                         class="w-6 h-6 rounded-full object-cover border border-white/80 ml-auto mb-0.5 shadow-sm">
+                  {% else %}
+                    <div class="w-6 h-6 rounded-full bg-white/20 border border-white/80 ml-auto mb-0.5 flex items-center justify-center text-[9px] font-black text-white">
+                      {{ restaurant.name|slice:":1"|upper }}
+                    </div>
+                  {% endif %}
+                  <h1 class="text-white font-extrabold uppercase text-[9px] sm:text-[10px] tracking-wider text-right leading-tight break-words">
+                    {{ restaurant.name }}
+                  </h1>
+                </div>
+
+                <!-- Middle of Green Sidebar: Vertical Stacked M E N U -->
+                <div class="flex-1 flex flex-col justify-evenly items-end text-white font-black text-3xl sm:text-4xl leading-none tracking-tight">
+                  <span>M</span>
+                  <span>E</span>
+                  <span>N</span>
+                  <span>U</span>
+                </div>
+
+                <!-- Bottom of Green Sidebar: Botanical Leaf/Branch Accent -->
+                <svg class="w-16 h-12 ml-auto opacity-75" viewBox="0 0 80 64" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M75 60 C60 50 45 35 40 10"/>
+                  <path d="M42 16 C36 12 30 15 32 22 C35 27 42 25 43 21 Z" fill="white" fill-opacity="0.2"/>
+                  <path d="M45 27 C52 24 57 28 55 35 C52 40 46 37 45 32 Z" fill="white" fill-opacity="0.2"/>
+                  <path d="M50 38 C43 36 38 41 41 48 C44 53 50 50 51 44 Z" fill="white" fill-opacity="0.2"/>
+                  <path d="M56 46 C63 43 68 48 66 54 C63 58 57 56 56 50 Z" fill="white" fill-opacity="0.2"/>
+                </svg>
+              </aside>
+
+              <!-- ═══ TOP-LEFT BOTANICAL LEAF ACCENT ═══ -->
+              <svg class="absolute top-1 left-1 w-8 h-8 text-[#2E5A1C] opacity-85 pointer-events-none z-0" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 4 C16 8 24 18 26 32"/>
+                <path d="M10 9 C15 7 20 8 22 13 C22 18 17 20 12 18 Z" fill="currentColor" fill-opacity="0.2"/>
+                <path d="M18 19 C23 16 28 18 29 23 C28 28 23 29 19 26 Z" fill="currentColor" fill-opacity="0.2"/>
+                <path d="M7 16 C5 21 7 26 12 26 C15 25 16 21 14 17 Z" fill="currentColor" fill-opacity="0.2"/>
+              </svg>
+
+              <!-- ═══ FOREGROUND MENU ITEMS (4 CATEGORIES PER PAGE WITH OVERLAPPING PHOTOS) ═══ -->
+              <div class="relative z-10 flex-1 flex flex-col justify-evenly pl-3 pr-[15%] py-2 overflow-y-auto no-scrollbar">
+                {% for block in page %}
+                  <article class="flex items-center justify-between gap-2">
+                    <!-- Left Column: Category Title + Curved Swoosh + Items -->
+                    <div class="flex-1 min-w-0">
+                      <h2 class="text-[#111111] font-black uppercase text-[11px] sm:text-xs tracking-wide leading-tight truncate">
+                        {{ block.display_name }}
+                      </h2>
+                      <!-- Sleek green curved swoosh underline -->
+                      <svg class="w-20 h-2 text-[#2E5A1C] mb-1" viewBox="0 0 100 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M1 3.5 C30 6.5 70 6.5 99 2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                      </svg>
+                      <div class="space-y-0.5">
+                        {% for item in block.items %}
+                          <div class="flex justify-between items-baseline gap-1.5 text-[10.5px] sm:text-xs leading-[1.3]">
+                            <span class="text-[#111111] font-semibold truncate">{{ item.name }}</span>
+                            <span class="text-[#2E5A1C] font-black whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
+                          </div>
+                        {% endfor %}
+                      </div>
+                    </div>
+
+                    <!-- Right Side: Overlapping Circular Food Photo -->
+                    <div class="shrink-0 p-[2px] rounded-full bg-white ring-2 ring-[#2E5A1C] shadow-md">
+                      {% if block.display_image %}
+                        <img src="{{ block.display_image }}" alt="{{ block.display_name }}"
+                             class="w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full object-cover block">
+                      {% else %}
+                        <div class="w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full bg-[#2E5A1C]/10 flex items-center justify-center text-lg font-black text-[#2E5A1C]">
+                          {{ block.display_name|slice:":1"|upper }}
+                        </div>
+                      {% endif %}
+                    </div>
+                  </article>
+                {% endfor %}
+              </div>
+
+            </div>
+
+            <!-- ═══ OPAQUE BACK FACE (SEEN WHEN TURNING TO THE LEFT) ═══ -->
+            <div class="page-back absolute inset-0 w-full h-full bg-[#f8f9f6] overflow-hidden flex flex-col justify-between p-4 border-r border-neutral-200/60 shadow-inner select-none pointer-events-none">
+              <div class="flex items-center justify-between opacity-35 text-[10px] uppercase font-bold tracking-widest text-[#2E5A1C]">
+                <span>{{ restaurant.name }}</span>
+                <span>Page {{ forloop.counter }}</span>
+              </div>
+              <div class="flex flex-col items-center justify-center opacity-20 my-auto">
+                {% if restaurant.logo %}
+                  <img src="{{ restaurant.logo.url }}" alt="" class="w-14 h-14 rounded-full object-cover grayscale mb-2 border border-[#2E5A1C]">
+                {% else %}
+                  <div class="w-14 h-14 rounded-full border-2 border-[#2E5A1C] flex items-center justify-center text-2xl font-black text-[#2E5A1C] mb-2">
+                    {{ restaurant.name|slice:":1"|upper }}
+                  </div>
+                {% endif %}
+                <span class="text-xs font-black tracking-widest uppercase text-[#2E5A1C]">{{ restaurant.name }}</span>
+              </div>
+              <div class="flex items-center justify-between opacity-35 text-[9px] tracking-wider text-neutral-500 uppercase">
+                <span>Classic Menu</span>
+                <span>Enjoy Your Meal</span>
+              </div>
+            </div>
+
+          </div>
+        {% endfor %}
+      </section>
+    </div>
+
+    <!-- ═══ CLEAN SOLID GREEN FOOTER STRIP ═══ -->
+    <footer class="relative z-10 bg-[#2E5A1C] text-white px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 text-[10px] sm:text-[11px]">
+      <!-- Left: Phone Icon Badge + Link -->
+      {% if restaurant.contact_number %}
+        <div class="flex items-center gap-1.5 min-w-0">
+          <div class="w-5 h-5 rounded-full bg-white text-[#2E5A1C] flex items-center justify-center shrink-0 shadow-sm">
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/>
+            </svg>
+          </div>
+          <a href="tel:{{ restaurant.contact_number }}" class="font-bold tracking-wide text-white hover:underline truncate">
+            {{ restaurant.contact_number }}
+          </a>
+        </div>
+      {% else %}
+        <div></div>
+      {% endif %}
+
+      <!-- Middle: Address (If available) -->
+      {% if restaurant.address %}
+        <div class="flex items-center gap-1 min-w-0">
+          <div class="w-4 h-4 rounded-full bg-white text-[#2E5A1C] flex items-center justify-center shrink-0">
+            <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+            </svg>
+          </div>
+          <span class="font-medium text-white/95 truncate max-w-[110px]" title="{{ restaurant.address }}">
+            {{ restaurant.address }}
+          </span>
+        </div>
+      {% endif %}
+
+      <!-- Right: Clean White/Green Pill Pagination Controls -->
+      {% if pages|length > 1 %}
+        <div class="flex items-center gap-1.5 font-bold shrink-0">
+          <button type="button" data-prev aria-label="Previous page"
+                  class="w-5 h-5 rounded-full bg-white text-[#2E5A1C] flex items-center justify-center hover:bg-white/90 transition-colors">
+            ‹
+          </button>
+          <span class="whitespace-nowrap text-white/90">
+            Page <b id="page-current" class="text-white">1</b> / {{ pages|length }}
+          </span>
+          <button type="button" data-next aria-label="Next page"
+                  class="w-5 h-5 rounded-full bg-white text-[#2E5A1C] flex items-center justify-center hover:bg-white/90 transition-colors">
+            ›
+          </button>
+        </div>
+      {% endif %}
+    </footer>
+
+  </main>
+
+  {% include "public/partials/card_book_flip.html" %}
+</body>
+</html>

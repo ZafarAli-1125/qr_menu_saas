@@ -1,0 +1,135 @@
+{% extends "base_dashboard.html" %}
+{% load menu_extras %}
+
+{% block title %}Menu Items — {{ restaurant.name }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Menu Items</h1>
+    <p class="text-sm dash-text-muted mt-0.5">Manage dishes, prices, discounts, badges, and stock status for {{ restaurant.name }}.</p>
+  </div>
+  <a href="{% url 'menus:item_create' %}" class="inline-flex items-center justify-center px-4 py-2 rounded-lg text-xs font-medium dash-btn-primary">
+    + Add Menu Item
+  </a>
+</div>
+
+<!-- Filters -->
+<form method="get" class="dash-card rounded-xl p-4 mb-5 dash-form">
+  <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+    <div>
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Search items...">
+    </div>
+    <div>
+      <select name="category">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if selected_category == cat.id|stringformat:"s" %}selected{% endif %}>
+            {{ cat.name }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <select name="status">
+        <option value="">All Statuses</option>
+        <option value="available" {% if selected_status == 'available' %}selected{% endif %}>Available</option>
+        <option value="out_of_stock" {% if selected_status == 'out_of_stock' %}selected{% endif %}>Out of Stock</option>
+      </select>
+    </div>
+    <div class="flex gap-2">
+      <button type="submit" class="flex-1 px-3 py-2 rounded-lg text-xs font-medium dash-btn-primary">Filter</button>
+      <a href="{% url 'menus:item_list' %}" class="px-3 py-2 rounded-lg text-xs font-medium dash-btn-secondary flex items-center">Reset</a>
+    </div>
+  </div>
+</form>
+
+<div class="dash-card rounded-xl overflow-hidden">
+  {% if items %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm dash-table">
+        <thead>
+          <tr class="text-xs uppercase tracking-wider">
+            <th class="px-5 py-3 font-medium">Product</th>
+            <th class="px-5 py-3 font-medium">Category</th>
+            <th class="px-5 py-3 font-medium">Pricing</th>
+            <th class="px-5 py-3 font-medium">Badges</th>
+            <th class="px-5 py-3 font-medium">Availability</th>
+            <th class="px-5 py-3 font-medium text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td class="px-5 py-3.5">
+              <div class="flex items-center gap-3">
+                {% if item.image %}
+                  <img src="{{ item.image.url }}" alt="{{ item.name }}" class="w-11 h-11 rounded-lg object-cover shrink-0">
+                {% else %}
+                  <div class="w-11 h-11 rounded-lg dash-muted-box flex items-center justify-center text-[11px] dash-text-muted shrink-0">
+                    No Img
+                  </div>
+                {% endif %}
+                <div>
+                  <div class="font-medium">{{ item.name }}</div>
+                  <div class="text-xs dash-text-muted line-clamp-1 max-w-xs">{{ item.description|truncatechars:55 }}</div>
+                </div>
+              </div>
+            </td>
+            <td class="px-5 py-3.5 text-xs dash-text-secondary">{{ item.category.name }}</td>
+            <td class="px-5 py-3.5 text-xs">
+              {% if item.has_discount %}
+                <div class="font-semibold">{{ item.discount_price|currency }}</div>
+                <div class="line-through dash-text-muted text-[11px]">{{ item.regular_price|currency }}</div>
+              {% else %}
+                <div class="font-medium">{{ item.regular_price|currency }}</div>
+              {% endif %}
+            </td>
+            <td class="px-5 py-3.5 text-[11px]">
+              <div class="flex flex-wrap gap-1">
+                {% if item.is_popular %}
+                  <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 font-medium">Popular</span>
+                {% endif %}
+                {% if item.is_veg %}
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-medium">Veg</span>
+                {% endif %}
+                {% if item.is_spicy %}
+                  <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 font-medium">Spicy</span>
+                {% endif %}
+                {% if not item.is_popular and not item.is_veg and not item.is_spicy %}
+                  <span class="dash-text-muted">—</span>
+                {% endif %}
+              </div>
+            </td>
+            <td class="px-5 py-3.5 text-xs">
+              <form method="post" action="{% url 'menus:item_toggle_availability' item.pk %}">
+                {% csrf_token %}
+                <button type="submit" title="Click to toggle availability"
+                        class="px-2.5 py-1 rounded-full text-[11px] font-medium transition-opacity hover:opacity-80
+                               {% if item.is_available %}bg-emerald-500/15 text-emerald-600{% else %}bg-rose-500/15 text-rose-600{% endif %}">
+                  {% if item.is_available %}Available{% else %}Out of Stock{% endif %}
+                </button>
+              </form>
+            </td>
+            <td class="px-5 py-3.5 text-xs text-right">
+              <div class="inline-flex items-center gap-2">
+                <a href="{% url 'menus:item_edit' item.pk %}" class="px-2.5 py-1 rounded dash-btn-secondary">Edit</a>
+                <form method="post" action="{% url 'menus:item_delete' item.pk %}"
+                      onsubmit="return confirm('Delete &quot;{{ item.name }}&quot;?');">
+                  {% csrf_token %}
+                  <button type="submit" class="px-2.5 py-1 rounded border border-rose-500/30 text-rose-500 hover:bg-rose-500/10">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="p-8 text-center text-sm dash-text-muted">
+      No menu items match your criteria. <a href="{% url 'menus:item_create' %}" class="underline" style="color: var(--accent-text);">Add a menu item</a>.
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

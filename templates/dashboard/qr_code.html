@@ -1,0 +1,95 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}QR Code &amp; Public URL — {{ restaurant.name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-xl font-semibold tracking-tight">QR Code &amp; Public Menu URL</h1>
+  <p class="text-sm dash-text-muted mt-0.5">Share or print this QR code so customers can open {{ restaurant.name }}'s menu on their phones.</p>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+  <div class="dash-card rounded-2xl p-6 flex flex-col items-center text-center">
+    <div class="p-4 bg-white qr-code-surface rounded-xl border border-slate-900/[0.07] shadow-[0_2px_10px_rgba(15,23,42,0.04)] mb-4">
+      <img src="{% url 'menus:qr_code_image' %}" alt="QR Code for {{ restaurant.name }}" class="w-56 h-56 object-contain">
+    </div>
+    <div class="text-sm font-semibold mb-1">{{ restaurant.name }}</div>
+    <div class="text-xs dash-text-muted mb-5">Scan to open digital menu</div>
+    <a href="{% url 'menus:qr_code_image' %}?download=1" class="w-full py-2.5 px-4 rounded-xl text-xs font-medium dash-btn-primary">
+      Download QR Code (PNG)
+    </a>
+  </div>
+
+  <div class="dash-card rounded-2xl p-6 flex flex-col justify-between space-y-5">
+    <div class="space-y-4">
+      <h2 class="text-sm font-semibold">Public Menu Link</h2>
+      <p class="text-xs dash-text-muted">
+        Every restaurant has its own dedicated URL. Any updates to categories, items, prices, or public themes appear immediately.
+      </p>
+      <div class="flex items-center gap-2">
+        <input id="public-menu-url" type="text" readonly value="{{ public_url }}"
+               class="flex-1 text-xs px-3 py-2 rounded-xl dash-muted-box dash-text-primary">
+        <button type="button" onclick="copyUrl('public-menu-url', 'copy-feedback')" class="px-3.5 py-2 rounded-xl text-xs font-medium dash-btn-secondary">
+          Copy
+        </button>
+      </div>
+      <p id="copy-feedback" class="text-xs text-emerald-600 hidden">Copied to clipboard.</p>
+    </div>
+
+    <div class="pt-4 border-t dash-border space-y-4">
+      <div>
+        <h2 class="text-sm font-semibold">WhatsApp Ordering Link</h2>
+        <p class="text-xs dash-text-muted mt-1">
+          This link opens a conversation for <strong>{{ restaurant.name }}</strong> and pre-fills its restaurant slug.
+        </p>
+      </div>
+      {% if whatsapp_url %}
+        <div class="flex items-center gap-2">
+          <input id="whatsapp-menu-url" type="text" readonly value="{{ whatsapp_url }}"
+                 class="flex-1 min-w-0 text-xs px-3 py-2 rounded-xl dash-muted-box dash-text-primary">
+          <button type="button" onclick="copyUrl('whatsapp-menu-url', 'whatsapp-copy-feedback')" class="px-3.5 py-2 rounded-xl text-xs font-medium dash-btn-secondary">
+            Copy
+          </button>
+        </div>
+        <p id="whatsapp-copy-feedback" class="text-xs text-emerald-600 hidden">Copied to clipboard.</p>
+        <div class="flex flex-col sm:flex-row items-center gap-4">
+          <div class="p-3 bg-white rounded-xl border border-slate-900/[0.07] shadow-sm">
+            <img src="{% url 'menus:qr_code_image' %}?type=whatsapp" alt="WhatsApp ordering QR code for {{ restaurant.name }}" class="w-32 h-32 object-contain">
+          </div>
+          <a href="{% url 'menus:qr_code_image' %}?type=whatsapp&amp;download=1" class="py-2.5 px-4 rounded-xl text-xs font-medium dash-btn-secondary">
+            Download WhatsApp QR
+          </a>
+        </div>
+      {% else %}
+        <p class="text-xs text-amber-700">
+          Add a customer-facing phone number in Restaurant Profile to generate this WhatsApp link.
+        </p>
+      {% endif %}
+    </div>
+
+    <div class="pt-4 border-t dash-border flex items-center justify-between">
+      <span class="text-xs dash-text-muted">Active Public Theme: <strong class="dash-text-primary">{{ restaurant.public_theme_config.get_theme_display }}</strong></span>
+      <a href="{% url 'menus:public_menu' restaurant.slug %}" target="_blank" class="text-xs font-medium hover:underline" style="color: var(--accent-text);">
+        Open Menu &rarr;
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function copyUrl(inputId, feedbackId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.select();
+    navigator.clipboard.writeText(input.value).then(() => {
+      const feedback = document.getElementById(feedbackId);
+      if (feedback) {
+        feedback.classList.remove('hidden');
+        setTimeout(() => feedback.classList.add('hidden'), 2000);
+      }
+    });
+  }
+</script>
+{% endblock %}

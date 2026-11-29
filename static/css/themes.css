@@ -1,0 +1,100 @@
+/* ==========================================================================
+   MenuFlow Base Design Tokens & Structural Utilities
+   Default neutral Liquid Glass (Aurora Frost / Glacier Indigo) tokens.
+   Layered glass effects and theme variants live cleanly in glass-theme.css.
+   ========================================================================== */
+
+:root {
+  --prism-bg:
+    radial-gradient(62% 54% at 10% 8%, rgba(91, 112, 160, 0.30) 0%, rgba(91, 112, 160, 0) 70%),
+    radial-gradient(56% 50% at 88% 12%, rgba(83, 119, 133, 0.24) 0%, rgba(83, 119, 133, 0) 70%),
+    radial-gradient(52% 48% at 82% 88%, rgba(112, 116, 153, 0.22) 0%, rgba(112, 116, 153, 0) 72%),
+    linear-gradient(145deg, #cbd4e0 0%, #d2dbe5 52%, #c7d0dc 100%);
+  --glass-surface: rgba(255, 255, 255, 0.26);
+  --glass-surface-elevated: rgba(255, 255, 255, 0.30);
+  --glass-surface-recessed: rgba(255, 255, 255, 0.22);
+  --glass-border: rgba(255, 255, 255, 0.45);
+  --glass-highlight: rgba(255, 255, 255, 0.55);
+  --glass-sheen-strong: rgba(255, 255, 255, 0.16);
+  --glass-sheen: rgba(255, 255, 255, 0.05);
+  --glass-hairline: rgba(15, 23, 42, 0.06);
+  --prism-accent: #3b5ccc;
+
+  --bg-canvas: #cbd4e0;
+  --bg-surface: var(--glass-surface);
+  --bg-muted: var(--glass-surface-recessed);
+  --bg-hover: var(--glass-surface-elevated);
+  --bg-sidebar: var(--glass-surface);
+
+  --sidebar-border: rgba(15, 23, 42, 0.06);
+  --sidebar-text: #1e293b;
+  --sidebar-text-muted: #64748b;
+  --sidebar-active-bg: rgba(255, 255, 255, 0.30);
+  --sidebar-active-text: #283e96;
+  --sidebar-hover-bg: var(--glass-surface-recessed);
+
+  --text: #0f172a;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+
+  --border-color: var(--glass-hairline);
+  --card-border: rgba(15, 23, 42, 0.07);
+  --input-bg: rgba(255, 255, 255, 0.72);
+  --input-border: rgba(15, 23, 42, 0.12);
+
+  --accent: var(--prism-accent);
+  --accent-hover: #2f4bb5;
+  --accent-soft: rgba(59, 92, 204, 0.11);
+  --accent-text: #283e96;
+
+  --shadow-card:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 8px 32px rgba(31, 38, 135, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --shadow-card-hover:
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    0 14px 36px rgba(31, 38, 135, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Form controls inside dashboard */
+.dash-form input[type="text"],
+.dash-form input[type="url"],
+.dash-form input[type="number"],
+.dash-form input[type="email"],
+.dash-form input[type="password"],
+.dash-form input[type="search"],
+.dash-form select,
+.dash-form textarea {
+  width: 100%;
+  background-color: var(--input-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--input-border);
+  border-radius: 0.625rem;
+  padding: 0.575rem 0.8rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.dash-form input:focus,
+.dash-form select:focus,
+.dash-form textarea:focus {
+  outline: none;
+  background-color: rgba(255, 255, 255, 0.92);
+  border-color: var(--prism-accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.qr-code-surface {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.dash-form input[type="file"] {
+  width: 100%;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}

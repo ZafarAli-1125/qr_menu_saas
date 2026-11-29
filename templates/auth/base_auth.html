@@ -1,0 +1,56 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}MenuFlow{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="{% static 'css/themes.css' %}?v=8">
+  <link rel="stylesheet" href="{% static 'css/glass-theme.css' %}?v=8">
+  <style>
+    .auth-input {
+      width: 100%;
+      background: var(--input-bg);
+      color: var(--text-primary);
+      border: 1.5px solid var(--input-border);
+      border-radius: .625rem;
+      padding: .7rem .8rem;
+      font-size: .875rem;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .auth-input:focus {
+      outline: none;
+      border-color: var(--prism-accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+  </style>
+</head>
+<body class="dash-body {{ active_dashboard_theme_class }} min-h-screen flex items-center justify-center p-4"
+      data-dashboard-theme="{{ active_dashboard_theme }}"
+      data-prism-color="{{ active_dashboard_color }}"
+      style="{{ dashboard_body_style }}">
+  <main class="w-full max-w-md">
+    <div class="text-center mb-7">
+      <a href="{% url 'menus:login' %}" class="inline-flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold"
+              style="background-color: var(--accent);">M</span>
+        <span class="font-semibold tracking-tight text-lg">MenuFlow</span>
+      </a>
+      <p class="text-xs dash-text-muted mt-2">Restaurant QR menu management</p>
+    </div>
+
+    <section class="dash-card rounded-2xl p-6 sm:p-8">
+      {% if messages %}
+        {% for message in messages %}
+          <div class="mb-5 rounded-lg px-3.5 py-3 text-sm dash-badge-accent">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+      {% block content %}{% endblock %}
+    </section>
+  </main>
+</body>
+</html>

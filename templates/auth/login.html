@@ -1,0 +1,41 @@
+{% extends "auth/base_auth.html" %}
+
+{% block title %}Sign in — MenuFlow{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-xl font-semibold tracking-tight">Welcome back</h1>
+  <p class="text-sm dash-text-muted mt-1">Sign in to manage your restaurant menus.</p>
+</div>
+
+<form method="post" class="space-y-4" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next|default:'' }}">
+  {% if form.non_field_errors %}
+    <div class="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
+      {{ form.non_field_errors.0 }}
+    </div>
+  {% endif %}
+  <div>
+    <label for="{{ form.identifier.id_for_label }}" class="block text-xs font-medium mb-1.5">Username or Email</label>
+    {{ form.identifier }}
+    {% if form.identifier.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.identifier.errors.0 }}</p>{% endif %}
+  </div>
+  <div>
+    <label for="{{ form.password.id_for_label }}" class="block text-xs font-medium mb-1.5">Password</label>
+    {{ form.password }}
+    {% if form.password.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.password.errors.0 }}</p>{% endif %}
+  </div>
+  <label class="inline-flex items-center gap-2 text-xs dash-text-secondary">
+    {{ form.remember_me }} <span>Remember me</span>
+  </label>
+  <button type="submit" class="w-full py-2.5 rounded-lg text-sm font-medium dash-btn-primary">
+    Sign in
+  </button>
+</form>
+
+<p class="text-center text-sm dash-text-muted mt-6">
+  New to MenuFlow?
+  <a href="{% url 'menus:signup' %}" class="font-medium hover:underline" style="color: var(--accent-text);">Create an account</a>
+</p>
+{% endblock %}

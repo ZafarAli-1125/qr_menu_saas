@@ -1,0 +1,94 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}{{ page_title }} — {{ restaurant.name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-xl font-semibold tracking-tight">{{ page_title }}</h1>
+  <p class="text-sm dash-text-muted mt-0.5">Menu item for {{ restaurant.name }}</p>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="dash-form space-y-6 max-w-3xl">
+  {% csrf_token %}
+
+  <div class="dash-card rounded-xl p-6 space-y-5">
+    <h2 class="text-sm font-semibold border-b dash-border pb-3">Product Details</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Product Name *</label>
+        {{ form.name }}
+        {% if form.name.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.name.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Category *</label>
+        {{ form.category }}
+        {% if form.category.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.category.errors.0 }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-medium mb-1.5">Short Description</label>
+      {{ form.description }}
+    </div>
+
+    <div>
+      <label class="block text-xs font-medium mb-1.5">Product Image</label>
+      {% if not is_create and item.image %}
+        <div class="mb-3 flex items-center gap-3">
+          <img src="{{ item.image.url }}" alt="{{ item.name }}" class="w-16 h-16 rounded-lg object-cover border dash-border">
+          <span class="text-xs dash-text-muted">Current product image</span>
+        </div>
+      {% endif %}
+      {{ form.image }}
+    </div>
+  </div>
+
+  <div class="dash-card rounded-xl p-6 space-y-5">
+    <h2 class="text-sm font-semibold border-b dash-border pb-3">Pricing &amp; Availability</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Regular Price (PKR) *</label>
+        {{ form.regular_price }}
+        {% if form.regular_price.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.regular_price.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Discount Price (PKR) <span class="dash-text-muted font-normal">(Optional)</span></label>
+        {{ form.discount_price }}
+        {% if form.discount_price.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.discount_price.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Availability Status</label>
+        {{ form.availability_status }}
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+      <div>
+        <label class="block text-xs font-medium mb-2">Product Badges</label>
+        <div class="flex flex-wrap gap-4">
+          <label class="inline-flex items-center gap-2 text-xs">
+            {{ form.is_veg }} <span>Veg</span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs">
+            {{ form.is_spicy }} <span>Spicy</span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs">
+            {{ form.is_popular }} <span>Popular</span>
+          </label>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Display Order</label>
+        {{ form.display_order }}
+      </div>
+    </div>
+  </div>
+
+  <div class="flex items-center justify-end gap-3">
+    <a href="{% url 'menus:item_list' %}" class="px-4 py-2 rounded-lg text-xs font-medium dash-btn-secondary">Cancel</a>
+    <button type="submit" class="px-5 py-2 rounded-lg text-xs font-medium dash-btn-primary">
+      {% if is_create %}Create Menu Item{% else %}Save Changes{% endif %}
+    </button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,268 @@
+{% extends "base_dashboard.html" %}
+
+{% block title %}WhatsApp Setup — {{ restaurant.name }}{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <div class="flex items-center gap-2.5">
+      <h1 class="text-xl font-semibold tracking-tight">WhatsApp Cloud API Setup</h1>
+      {% if config.is_enabled %}
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          Bot Active
+        </span>
+      {% else %}
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+          Bot Disabled
+        </span>
+      {% endif %}
+    </div>
+    <p class="text-sm dash-text-muted mt-0.5">
+      Connect Meta WhatsApp Cloud API ({{ config.api_version|default:"v25.0" }}) to accept automated orders for <b class="font-medium">{{ restaurant.name }}</b>.
+    </p>
+  </div>
+
+  <a href="{% url 'menus:order_list' %}" class="inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs font-medium dash-btn-secondary">
+    &larr; View Live Orders
+  </a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <!-- Left Column: Credentials & Bot Configuration Form -->
+  <div class="lg:col-span-2 space-y-6">
+    <div class="dash-card rounded-xl p-6">
+      <div class="flex items-center justify-between mb-4 pb-3 border-b" style="border-color: var(--card-border);">
+        <div>
+          <h2 class="text-sm font-semibold">Meta API Credentials</h2>
+          <p class="text-xs dash-text-muted mt-0.5">Multi-tenant credentials scoped strictly to {{ restaurant.name }}.</p>
+        </div>
+        <span class="text-xs font-mono dash-text-muted">{{ active_sessions_count }} active chat{{ active_sessions_count|pluralize }}</span>
+      </div>
+
+      <form method="post" class="space-y-4 dash-form">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+          <div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600">
+            {{ form.non_field_errors }}
+          </div>
+        {% endif %}
+
+        <!-- Enable Toggle -->
+        <label class="flex items-center gap-3 p-3.5 rounded-lg border cursor-pointer" style="border-color: var(--card-border);">
+          {{ form.is_enabled }}
+          <div>
+            <div class="text-sm font-semibold">Enable Automated WhatsApp Ordering Bot</div>
+            <div class="text-xs dash-text-muted">When active, incoming webhooks to your Phone Number ID launch the interactive menu bot.</div>
+          </div>
+        </label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="{{ form.phone_number_id.id_for_label }}" class="block text-xs font-medium mb-1">
+              Phone Number ID <span class="text-rose-500">*</span>
+            </label>
+            {{ form.phone_number_id }}
+            {% if form.phone_number_id.errors %}
+              <p class="text-xs text-rose-500 mt-1">{{ form.phone_number_id.errors.0 }}</p>
+            {% endif %}
+            <p class="text-[11px] dash-text-muted mt-1">Meta App &rarr; WhatsApp &rarr; API Setup. For a shared platform number, use the same Phone Number ID on each restaurant's enabled configuration.</p>
+          </div>
+
+          <div>
+            <label for="{{ form.waba_id.id_for_label }}" class="block text-xs font-medium mb-1">
+              Messaging Account ID (WABA ID)
+            </label>
+            {{ form.waba_id }}
+            {% if form.waba_id.errors %}
+              <p class="text-xs text-rose-500 mt-1">{{ form.waba_id.errors.0 }}</p>
+            {% endif %}
+            <p class="text-[11px] dash-text-muted mt-1">WhatsApp Business Account ID.</p>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="{{ form.access_token.id_for_label }}" class="block text-xs font-medium">
+              Permanent / System User Access Token
+            </label>
+            {% if has_saved_token %}
+              <span class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Token saved (masked)</span>
+            {% else %}
+              <span class="text-[11px] font-medium text-amber-600">No token saved</span>
+            {% endif %}
+          </div>
+          {{ form.access_token }}
+          {% if form.access_token.errors %}
+            <p class="text-xs text-rose-500 mt-1">{{ form.access_token.errors.0 }}</p>
+          {% endif %}
+          <p class="text-[11px] dash-text-muted mt-1">Leave blank when updating other fields to keep your existing access token.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="{{ form.verify_token.id_for_label }}" class="block text-xs font-medium mb-1">
+              Webhook Verify Token
+            </label>
+            {{ form.verify_token }}
+            {% if form.verify_token.errors %}
+              <p class="text-xs text-rose-500 mt-1">{{ form.verify_token.errors.0 }}</p>
+            {% endif %}
+          </div>
+
+          <div>
+            <label for="{{ form.api_version.id_for_label }}" class="block text-xs font-medium mb-1">
+              Meta Graph API Version
+            </label>
+            {{ form.api_version }}
+            {% if form.api_version.errors %}
+              <p class="text-xs text-rose-500 mt-1">{{ form.api_version.errors.0 }}</p>
+            {% endif %}
+          </div>
+        </div>
+
+        <div>
+          <label for="{{ form.welcome_message.id_for_label }}" class="block text-xs font-medium mb-1">
+            Custom Welcome Greeting (Optional)
+          </label>
+          {{ form.welcome_message }}
+          {% if form.welcome_message.errors %}
+            <p class="text-xs text-rose-500 mt-1">{{ form.welcome_message.errors.0 }}</p>
+          {% endif %}
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-3">
+          <button type="submit" class="px-5 py-2.5 rounded-lg text-xs font-semibold dash-btn-primary">
+            Save WhatsApp Settings
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Right Column: Webhook Callback Card, 3-Step Checklist & Send Test Message -->
+  <div class="space-y-6">
+    <!-- Webhook Callback URL & Meta Checklist -->
+    <div class="dash-card rounded-xl p-5 space-y-4">
+      <div>
+        <h2 class="text-sm font-semibold">Webhook Configuration</h2>
+        <p class="text-xs dash-text-muted mt-0.5">Paste these into your Meta App Dashboard &rarr; WhatsApp &rarr; Configuration.</p>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-medium dash-text-muted uppercase tracking-wider mb-1">
+          Callback URL
+        </label>
+        <div class="flex items-center gap-2">
+          <input id="wa-webhook-url" type="text" readonly value="{{ webhook_url }}"
+                 class="flex-1 text-xs px-2.5 py-2 rounded-lg dash-muted-box border font-mono"
+                 style="border-color: var(--card-border);">
+          <button type="button" onclick="copyText('wa-webhook-url', 'copy-webhook-fb')"
+                  class="px-3 py-2 rounded-lg text-xs font-medium dash-btn-secondary shrink-0">
+            Copy
+          </button>
+        </div>
+        <p id="copy-webhook-fb" class="text-[11px] text-emerald-600 mt-1 hidden">Callback URL copied!</p>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-medium dash-text-muted uppercase tracking-wider mb-1">
+          Verify Token
+        </label>
+        <div class="flex items-center gap-2">
+          <input id="wa-verify-token" type="text" readonly value="{{ config.verify_token }}"
+                 class="flex-1 text-xs px-2.5 py-2 rounded-lg dash-muted-box border font-mono"
+                 style="border-color: var(--card-border);">
+          <button type="button" onclick="copyText('wa-verify-token', 'copy-token-fb')"
+                  class="px-3 py-2 rounded-lg text-xs font-medium dash-btn-secondary shrink-0">
+            Copy
+          </button>
+        </div>
+        <p id="copy-token-fb" class="text-[11px] text-emerald-600 mt-1 hidden">Verify token copied!</p>
+      </div>
+
+      <div class="pt-3 border-t space-y-2.5" style="border-color: var(--card-border);">
+        <div class="text-xs font-semibold">Quick 3-Step Meta Checklist</div>
+        <ol class="text-xs dash-text-muted space-y-1.5 list-decimal list-inside">
+          <li>Copy the <strong class="font-medium">Callback URL</strong> above into Meta's Webhook Edit dialog.</li>
+          <li>Enter the <strong class="font-medium">Verify Token</strong> and click <em>Verify and Save</em>.</li>
+          <li>Under Webhook fields, click <strong class="font-medium">Subscribe</strong> on <code class="px-1 py-0.5 rounded dash-muted-box font-mono text-[11px]">messages</code>.</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- Send Test Message Card -->
+    <div class="dash-card rounded-xl p-5 space-y-4">
+      <div>
+        <h2 class="text-sm font-semibold flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Send Test Message
+        </h2>
+        <p class="text-xs dash-text-muted mt-0.5">
+          Verify your Phone Number ID and Access Token by sending a live WhatsApp message.
+        </p>
+      </div>
+
+      {% if test_result %}
+        <div class="p-3 rounded-lg border text-xs {% if test_result.ok %}bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300{% else %}bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300{% endif %}">
+          <div class="font-semibold mb-1">
+            {% if test_result.ok %}
+              ✓ Success (HTTP {{ test_result.status_code }}) &rarr; +{{ test_result.recipient }}
+            {% else %}
+              ✕ Failed (HTTP {{ test_result.status_code }}) &rarr; {{ test_result.error }}
+            {% endif %}
+          </div>
+          {% if test_result.response %}
+            <pre class="mt-1.5 p-2 rounded bg-black/10 dark:bg-black/30 overflow-x-auto text-[10px] font-mono">{{ test_result.response }}</pre>
+          {% endif %}
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'menus:whatsapp_test_message' %}" class="space-y-3 dash-form">
+        {% csrf_token %}
+        <div>
+          <label for="recipient_phone" class="block text-xs font-medium mb-1">
+            Recipient WhatsApp Number
+          </label>
+          <input id="recipient_phone" type="text" name="recipient_phone" required
+                 placeholder="e.g. 923001234567 or 03001234567">
+          <p class="text-[11px] dash-text-muted mt-1">In Meta Sandbox mode, ensure this number is added to your test recipients list.</p>
+        </div>
+
+        <div>
+          <label for="test_message" class="block text-xs font-medium mb-1">
+            Message Text (Optional)
+          </label>
+          <textarea id="test_message" name="test_message" rows="2"
+                    placeholder="Hello from MenuFlow! Your WhatsApp Cloud API bot is live."></textarea>
+        </div>
+
+        <button type="submit"
+                class="w-full py-2.5 px-4 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition shadow-sm">
+          Send Live Test Message
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function copyText(inputId, feedbackId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.select();
+    navigator.clipboard.writeText(input.value).then(() => {
+      const fb = document.getElementById(feedbackId);
+      if (fb) {
+        fb.classList.remove('hidden');
+        setTimeout(() => fb.classList.add('hidden'), 2000);
+      }
+    });
+  }
+</script>
+{% endblock %}
+
