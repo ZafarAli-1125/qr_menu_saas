@@ -1,3 +1,7 @@
+import re
+from urllib.parse import urljoin
+
+from django.conf import settings
 from django.db import models
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -20,6 +24,37 @@ from .prism_themes import (
     THEME_SUNSET_QUARTZ,
     resolve_prism_preset,
 )
+
+
+def _resolve_media_url(field_file):
+    """Return a clean image URL without duplicated Cloudinary or /media prefixes."""
+    if not field_file:
+        return ''
+
+    raw_name = field_file.strip() if isinstance(field_file, str) else (getattr(field_file, 'name', '') or '').strip()
+    if not raw_name:
+        return ''
+
+    http_matches = list(re.finditer(r'https?://\S+', raw_name))
+    if http_matches:
+        return http_matches[-1].group(0)
+
+    cleaned_path = re.sub(r'^/?media/', '', raw_name)
+
+    try:
+        url = field_file.url
+    except Exception:
+        url = ''
+
+    if url:
+        nested_http = list(re.finditer(r'https?://\S+', url))
+        if len(nested_http) > 1:
+            return nested_http[-1].group(0)
+        return url
+
+    media_url = getattr(settings, 'MEDIA_URL', '/media/') or '/media/'
+    normalized_base = media_url if media_url.endswith('/') else f'{media_url}/'
+    return urljoin(normalized_base, cleaned_path.lstrip('/'))
 
 
 class Restaurant(models.Model):
@@ -77,6 +112,14 @@ class Restaurant(models.Model):
         return reverse('menus:public_menu', kwargs={'slug': self.slug})
 
     @property
+    def logo_url(self):
+        return _resolve_media_url(self.logo)
+
+    @property
+    def cover_banner_url(self):
+        return _resolve_media_url(self.cover_banner)
+
+    @property
     def active_public_theme(self):
         config = getattr(self, 'public_theme_config', None)
         if config:
@@ -123,6 +166,10 @@ class MenuCategory(models.Model):
 
     def __str__(self):
         return f'{self.restaurant.name} — {self.name}'
+
+    @property
+    def image_url(self):
+        return _resolve_media_url(self.image)
 
 
 class MenuItem(models.Model):
@@ -175,6 +222,10 @@ class MenuItem(models.Model):
 
     def __str__(self):
         return f'{self.name} ({self.restaurant.name})'
+
+    @property
+    def image_url(self):
+        return _resolve_media_url(self.image)
 
     @property
     def is_available(self):
@@ -557,5 +608,3 @@ class ProcessedWebhookMessage(models.Model):
         ordering = ['-processed_at']
         verbose_name = 'Processed WhatsApp Webhook Message'
         verbose_name_plural = 'Processed WhatsApp Webhook Messages'
-
-
