@@ -5,3 +5,5 @@ qrcode[pil]
 whitenoise>=6.9,<7.0
 dj-database-url>=2.3,<3.0
 psycopg[binary]>=3.2,<4.0
+cloudinary>=1.40.0,<2.0.0
+django-cloudinary-storage>=0.3.0,<1.0.0
