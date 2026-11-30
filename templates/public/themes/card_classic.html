@@ -32,7 +32,7 @@
                 <!-- Top of Green Sidebar: Restaurant Branding -->
                 <div class="flex flex-col items-end">
                   {% if restaurant.logo %}
-                    <img src="{{ restaurant.logo.url }}" alt="Logo"
+                    <img src="{{ restaurant.logo_url }}" alt="Logo"
                          class="w-6 h-6 rounded-full object-cover border border-white/80 ml-auto mb-0.5 shadow-sm">
                   {% else %}
                     <div class="w-6 h-6 rounded-full bg-white/20 border border-white/80 ml-auto mb-0.5 flex items-center justify-center text-[9px] font-black text-white">
@@ -118,7 +118,7 @@
               </div>
               <div class="flex flex-col items-center justify-center opacity-20 my-auto">
                 {% if restaurant.logo %}
-                  <img src="{{ restaurant.logo.url }}" alt="" class="w-14 h-14 rounded-full object-cover grayscale mb-2 border border-[#2E5A1C]">
+                  <img src="{{ restaurant.logo_url }}" alt="" class="w-14 h-14 rounded-full object-cover grayscale mb-2 border border-[#2E5A1C]">
                 {% else %}
                   <div class="w-14 h-14 rounded-full border-2 border-[#2E5A1C] flex items-center justify-center text-2xl font-black text-[#2E5A1C] mb-2">
                     {{ restaurant.name|slice:":1"|upper }}

@@ -21,7 +21,7 @@
       <label for="{{ form.image.id_for_label }}" class="block text-xs font-medium mb-1.5">Category Image</label>
       {{ form.image }}
       {% if form.instance.image %}
-        <img src="{{ form.instance.image.url }}" alt="{{ form.instance.name }}" class="mt-3 h-24 w-24 rounded-lg object-cover border dash-border">
+        <img src="{{ form.instance.image_url }}" alt="{{ form.instance.name }}" class="mt-3 h-24 w-24 rounded-lg object-cover border dash-border">
       {% endif %}
       {% if form.image.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.image.errors.0 }}</p>{% endif %}
       <p class="text-[11px] dash-text-muted mt-1">If omitted, the first item image in this category is used.</p>

@@ -1,4 +1,4 @@
-from .models import DashboardThemeSelection, Restaurant
+from .models import DashboardThemeSelection, Order, Restaurant
 from .prism_themes import resolve_prism_preset
 
 
@@ -24,6 +24,7 @@ def dashboard_context(request):
             'all_restaurants': [],
             'active_restaurant': None,
             'pending_orders_count': 0,
+            'sidebar_pending_orders_count': 0,
             'latest_order_id': 0,
         }
 
@@ -49,7 +50,9 @@ def dashboard_context(request):
     pending_orders_count = 0
     latest_order_id = 0
     if active_restaurant:
-        pending_orders_count = active_restaurant.orders.filter(status='pending').count()
+        pending_orders_count = active_restaurant.orders.filter(
+            status=Order.STATUS_PENDING,
+        ).count()
         latest_order_id = (
             active_restaurant.orders.order_by('-id').values_list('id', flat=True).first()
             or 0
@@ -66,5 +69,6 @@ def dashboard_context(request):
         'all_restaurants': restaurants,
         'active_restaurant': active_restaurant,
         'pending_orders_count': pending_orders_count,
+        'sidebar_pending_orders_count': pending_orders_count,
         'latest_order_id': latest_order_id,
     }

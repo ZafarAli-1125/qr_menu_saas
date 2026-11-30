@@ -23,7 +23,7 @@
 <header class="bg-white border-b border-slate-200">
   <div class="relative h-40 sm:h-52 bg-slate-900 overflow-hidden">
     {% if restaurant.cover_banner %}
-      <img src="{{ restaurant.cover_banner.url }}" alt="{{ restaurant.name }}" class="w-full h-full object-cover">
+      <img src="{{ restaurant.cover_banner_url }}" alt="{{ restaurant.name }}" class="w-full h-full object-cover">
     {% else %}
       <div class="w-full h-full bg-gradient-to-r from-emerald-700 to-teal-900"></div>
     {% endif %}
@@ -32,7 +32,7 @@
   <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-5">
     <div class="relative -mt-8 sm:-mt-10 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4">
       {% if restaurant.logo %}
-        <img src="{{ restaurant.logo.url }}" alt="{{ restaurant.name }}"
+        <img src="{{ restaurant.logo_url }}" alt="{{ restaurant.name }}"
              class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover border border-slate-200 shrink-0 bg-white">
       {% else %}
         <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-2xl font-extrabold shrink-0">
@@ -150,7 +150,7 @@
               <!-- Right-Aligned Square Photo -->
               <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-slate-100 shrink-0 self-center">
                 {% if item.image %}
-                  <img src="{{ item.image.url }}" alt="{{ item.name }}" class="w-full h-full object-cover">
+                  <img src="{{ item.image_url }}" alt="{{ item.name }}" class="w-full h-full object-cover">
                 {% else %}
                   <div class="w-full h-full flex items-center justify-center text-[11px] text-slate-400">No Image</div>
                 {% endif %}

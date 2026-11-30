@@ -7,7 +7,7 @@ import os
 import random
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, time as dt_time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import login, logout
@@ -709,10 +709,10 @@ CARD_THEMES = {
 def _category_cover(category, items):
     """Category.image first, else the first item image found in that category."""
     if category.image:
-        return category.image.url
+        return category.image_url
     for item in items:
         if item.image:
-            return item.image.url
+            return item.image_url
     return None
 
 
@@ -859,11 +859,21 @@ def public_menu(request, slug):
 # ═══════════════════════════════════════════════════════════════
 
 
+def _local_pkt_date_bounds():
+    """Return local (Asia/Karachi) today date and aware [start, end) day bounds."""
+    local_now = timezone.localtime(timezone.now())
+    today = timezone.localdate(local_now)
+    current_tz = timezone.get_current_timezone()
+    today_start = timezone.make_aware(datetime.combine(today, dt_time.min), current_tz)
+    today_end = today_start + timedelta(days=1)
+    return today, today_start, today_end
+
+
 @login_required
 def order_list(request):
     """
     Dedicated Multi-Tenant Orders Dashboard.
-    Scattered across Status tabs, Date ranges, and Instant Search.
+    Consistent local/PKT date filtering across KPI counters, status tabs, and table rows.
     """
     restaurant = _get_active_restaurant(request)
     if not restaurant:
@@ -873,13 +883,13 @@ def order_list(request):
     base_qs = Order.objects.filter(restaurant=restaurant).prefetch_related('items')
 
     # Top KPI metrics (Local PKT timezone)
-    today = timezone.localdate()
-    orders_today_qs = base_qs.filter(created_at__date=today)
+    _, today_start, today_end = _local_pkt_date_bounds()
+    week_start = today_start - timedelta(days=7)
+    orders_today_qs = base_qs.filter(
+        created_at__gte=today_start,
+        created_at__lt=today_end,
+    )
     today_orders_count = orders_today_qs.count()
-    pending_orders_count = base_qs.filter(status=Order.STATUS_PENDING).count()
-    preparing_orders_count = base_qs.filter(
-        status__in=[Order.STATUS_CONFIRMED, Order.STATUS_PREPARING]
-    ).count()
     today_revenue = (
         orders_today_qs.filter(
             status__in=[Order.STATUS_CONFIRMED, Order.STATUS_PREPARING, Order.STATUS_COMPLETED]
@@ -887,41 +897,63 @@ def order_list(request):
         or Decimal('0.00')
     )
 
-    # Filter: Status tab
-    current_status = request.GET.get('status', 'all').lower().strip()
-    orders = base_qs
-    if current_status in dict(Order.STATUS_CHOICES):
-        orders = orders.filter(status=current_status)
+    # Normalize & validate status and date_range filters
+    valid_statuses = dict(Order.STATUS_CHOICES)
+    raw_status = request.GET.get('status', 'all').lower().strip()
+    current_status = raw_status if raw_status in valid_statuses else 'all'
 
-    # Filter: Date range
     date_range = request.GET.get('date_range', 'today').lower().strip()
+    if date_range not in ('today', 'week', 'all'):
+        date_range = 'today'
+
     if date_range == 'today':
-        orders = orders.filter(created_at__date=today)
+        date_scoped_qs = orders_today_qs
     elif date_range == 'week':
-        orders = orders.filter(created_at__date__gte=today - timedelta(days=7))
+        date_scoped_qs = base_qs.filter(
+            created_at__gte=week_start,
+            created_at__lt=today_end,
+        )
+    else:
+        date_scoped_qs = base_qs
 
     # Filter: Search query (Order Code, Customer Name, Phone, Address)
     q = request.GET.get('q', '').strip()
+    filtered_base_qs = date_scoped_qs
     if q:
-        orders = orders.filter(
+        filtered_base_qs = filtered_base_qs.filter(
             Q(order_code__icontains=q)
             | Q(customer_name__icontains=q)
             | Q(customer_phone__icontains=q)
             | Q(customer_address__icontains=q)
         )
 
+    grouped_counts = {
+        row['status']: row['total']
+        for row in filtered_base_qs.values('status').annotate(total=Count('id'))
+    }
+    status_counts = {
+        'all': sum(grouped_counts.values()),
+        'pending': grouped_counts.get(Order.STATUS_PENDING, 0),
+        'confirmed': grouped_counts.get(Order.STATUS_CONFIRMED, 0),
+        'preparing': grouped_counts.get(Order.STATUS_PREPARING, 0),
+        'completed': grouped_counts.get(Order.STATUS_COMPLETED, 0),
+        'cancelled': grouped_counts.get(Order.STATUS_CANCELLED, 0),
+    }
+
+    pending_orders_count = date_scoped_qs.filter(status=Order.STATUS_PENDING).count()
+    preparing_orders_count = date_scoped_qs.filter(
+        status__in=[Order.STATUS_CONFIRMED, Order.STATUS_PREPARING]
+    ).count()
+    all_pending_orders_count = base_qs.filter(status=Order.STATUS_PENDING).count()
+    older_pending_orders_count = max(0, all_pending_orders_count - pending_orders_count)
+
+    orders = filtered_base_qs
+    if current_status != 'all':
+        orders = orders.filter(status=current_status)
+
     # Attach WhatsApp instant reply links
     for order in orders:
         order.whatsapp_reply_url = build_whatsapp_reply_url(order)
-
-    status_counts = {
-        'all': base_qs.count(),
-        'pending': pending_orders_count,
-        'confirmed': base_qs.filter(status=Order.STATUS_CONFIRMED).count(),
-        'preparing': base_qs.filter(status=Order.STATUS_PREPARING).count(),
-        'completed': base_qs.filter(status=Order.STATUS_COMPLETED).count(),
-        'cancelled': base_qs.filter(status=Order.STATUS_CANCELLED).count(),
-    }
 
     latest_order = base_qs.order_by('-id').first()
     latest_id = latest_order.id if latest_order else 0
@@ -931,6 +963,8 @@ def order_list(request):
         'orders': orders,
         'today_orders_count': today_orders_count,
         'pending_orders_count': pending_orders_count,
+        'all_pending_orders_count': all_pending_orders_count,
+        'older_pending_orders_count': older_pending_orders_count,
         'preparing_orders_count': preparing_orders_count,
         'today_revenue': today_revenue,
         'current_status': current_status,
@@ -1004,9 +1038,12 @@ def order_poll(request):
     except ValueError:
         return JsonResponse({'error': 'Invalid since_id'}, status=400)
 
-    today = timezone.localdate()
+    _, today_start, today_end = _local_pkt_date_bounds()
     base_qs = Order.objects.filter(restaurant=restaurant)
-    orders_today_qs = base_qs.filter(created_at__date=today)
+    orders_today_qs = base_qs.filter(
+        created_at__gte=today_start,
+        created_at__lt=today_end,
+    )
 
     pending_count = base_qs.filter(status=Order.STATUS_PENDING).count()
     today_orders_count = orders_today_qs.count()

@@ -33,7 +33,7 @@
             <td class="px-5 py-3.5">
               <div class="flex items-center gap-3">
                 {% if rest.logo %}
-                  <img src="{{ rest.logo.url }}" alt="{{ rest.name }}" class="w-9 h-9 rounded-lg object-cover shrink-0">
+                  <img src="{{ rest.logo_url }}" alt="{{ rest.name }}" class="w-9 h-9 rounded-lg object-cover shrink-0">
                 {% else %}
                   <div class="w-9 h-9 rounded-lg dash-muted-box flex items-center justify-center text-xs font-semibold shrink-0">
                     {{ rest.name|slice:":1"|upper }}

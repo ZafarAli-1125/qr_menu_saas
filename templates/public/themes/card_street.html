@@ -18,7 +18,7 @@
 
       <!-- Layer 1: Blurred background banner -->
       {% if restaurant.cover_banner %}
-        <img src="{{ restaurant.cover_banner.url }}" alt=""
+        <img src="{{ restaurant.cover_banner_url }}" alt=""
              class="absolute inset-0 w-full h-full object-cover blur-[2px] scale-105 opacity-75">
       {% else %}
         <div class="absolute inset-0 bg-gradient-to-br from-[#6b0000] via-[#991B1B] to-[#450a0a]"></div>
@@ -30,7 +30,7 @@
       <!-- Layer 3: Branding — logo + restaurant name (rendered ONCE) -->
       <div class="relative z-10 flex items-center gap-2.5 px-3.5 pt-3 pb-7">
         {% if restaurant.logo %}
-          <img src="{{ restaurant.logo.url }}" alt="Logo"
+          <img src="{{ restaurant.logo_url }}" alt="Logo"
                class="w-10 h-10 rounded-full object-cover border-2 border-white shadow-md shrink-0">
         {% else %}
           <div class="w-10 h-10 rounded-full bg-[#991B1B] border-2 border-white shadow-md shrink-0 flex items-center justify-center text-sm font-black text-white">
@@ -106,7 +106,7 @@
             </div>
             <div class="flex flex-col items-center justify-center opacity-25 my-auto">
               {% if restaurant.logo %}
-                <img src="{{ restaurant.logo.url }}" alt="" class="w-14 h-14 rounded-full object-cover grayscale mb-2 border border-[#991B1B]">
+                <img src="{{ restaurant.logo_url }}" alt="" class="w-14 h-14 rounded-full object-cover grayscale mb-2 border border-[#991B1B]">
               {% else %}
                 <div class="w-14 h-14 rounded-full border-2 border-[#991B1B] flex items-center justify-center text-2xl font-black text-[#991B1B] mb-2">
                   {{ restaurant.name|slice:":1"|upper }}

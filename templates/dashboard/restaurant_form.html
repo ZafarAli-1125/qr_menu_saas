@@ -55,7 +55,7 @@
         <label class="block text-xs font-medium mb-1.5">Restaurant Logo</label>
         {% if not is_create and restaurant.logo %}
           <div class="mb-3 flex items-center gap-3">
-            <img src="{{ restaurant.logo.url }}" alt="Logo" class="w-14 h-14 rounded-lg object-cover border dash-border">
+            <img src="{{ restaurant.logo_url }}" alt="Logo" class="w-14 h-14 rounded-lg object-cover border dash-border">
             <span class="text-xs dash-text-muted">Current logo</span>
           </div>
         {% endif %}
@@ -66,7 +66,7 @@
         <label class="block text-xs font-medium mb-1.5">Cover Banner</label>
         {% if not is_create and restaurant.cover_banner %}
           <div class="mb-3">
-            <img src="{{ restaurant.cover_banner.url }}" alt="Banner" class="w-full h-24 rounded-lg object-cover border dash-border">
+            <img src="{{ restaurant.cover_banner_url }}" alt="Banner" class="w-full h-24 rounded-lg object-cover border dash-border">
           </div>
         {% endif %}
         {{ form.cover_banner }}

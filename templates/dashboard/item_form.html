@@ -35,7 +35,7 @@
       <label class="block text-xs font-medium mb-1.5">Product Image</label>
       {% if not is_create and item.image %}
         <div class="mb-3 flex items-center gap-3">
-          <img src="{{ item.image.url }}" alt="{{ item.name }}" class="w-16 h-16 rounded-lg object-cover border dash-border">
+          <img src="{{ item.image_url }}" alt="{{ item.name }}" class="w-16 h-16 rounded-lg object-cover border dash-border">
           <span class="text-xs dash-text-muted">Current product image</span>
         </div>
       {% endif %}

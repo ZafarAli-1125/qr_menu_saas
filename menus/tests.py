@@ -816,6 +816,91 @@ class OrderManagementSystemTests(TestCase):
         self.assertEqual(data['pending_count'], 0)
         self.assertEqual(data['today_count'], 1)
 
+    def test_order_list_pending_counts_and_pkt_date_boundaries_match_table(self):
+        from datetime import datetime, time as dt_time, timedelta
+        from django.utils import timezone
+
+        pkt_tz = timezone.get_current_timezone()
+        today_pkt = timezone.localdate()
+        # 00:30 AM PKT (which is 19:30 UTC of the previous UTC day)
+        today_early_pkt = timezone.make_aware(
+            datetime.combine(today_pkt, dt_time(0, 30)),
+            pkt_tz,
+        )
+        # 23:30 PM PKT yesterday
+        yesterday_late_pkt = timezone.make_aware(
+            datetime.combine(today_pkt - timedelta(days=1), dt_time(23, 30)),
+            pkt_tz,
+        )
+
+        today_pending = create_order(
+            restaurant=self.restaurant_a,
+            customer_name='Today Pending',
+            customer_phone='03001112233',
+            items_payload=[{'menu_item_id': self.burger_item.id, 'quantity': 1}],
+        )
+        yesterday_pending = create_order(
+            restaurant=self.restaurant_a,
+            customer_name='Yesterday Pending',
+            customer_phone='03001112234',
+            items_payload=[{'menu_item_id': self.burger_item.id, 'quantity': 1}],
+        )
+        today_confirmed = create_order(
+            restaurant=self.restaurant_a,
+            customer_name='Today Confirmed',
+            customer_phone='03001112235',
+            items_payload=[{'menu_item_id': self.fries_item.id, 'quantity': 1}],
+        )
+        update_order_status(today_confirmed, Order.STATUS_CONFIRMED)
+
+        # Multi-tenant isolation: Restaurant B order must never appear
+        other_pending = create_order(
+            restaurant=self.restaurant_b,
+            customer_name='Tenant B Pending',
+            customer_phone='03331122334',
+            items_payload=[{'name': 'Biryani', 'price': '450.00', 'quantity': 1}],
+        )
+
+        Order.objects.filter(pk=today_pending.pk).update(created_at=today_early_pkt)
+        Order.objects.filter(pk=today_confirmed.pk).update(created_at=today_early_pkt)
+        Order.objects.filter(pk=yesterday_pending.pk).update(created_at=yesterday_late_pkt)
+        Order.objects.filter(pk=other_pending.pk).update(created_at=today_early_pkt)
+
+        self.client.force_login(self.user_a)
+
+        # Filtering by status=pending & date_range=today must match PKT day & counts
+        resp_today = self.client.get(
+            reverse('menus:order_list'),
+            {'status': 'PENDING', 'date_range': 'TODAY'},
+        )
+        self.assertEqual(resp_today.status_code, 200)
+        self.assertEqual(resp_today.context['current_status'], 'pending')
+        self.assertEqual(resp_today.context['date_range'], 'today')
+        self.assertEqual(resp_today.context['pending_orders_count'], 1)
+        self.assertEqual(resp_today.context['status_counts']['pending'], 1)
+        self.assertEqual(resp_today.context['status_counts']['confirmed'], 1)
+        self.assertEqual(resp_today.context['status_counts']['all'], 2)
+        self.assertEqual(resp_today.context['older_pending_orders_count'], 1)
+        self.assertEqual(resp_today.context['all_pending_orders_count'], 2)
+        self.assertEqual(len(resp_today.context['orders']), 1)
+        self.assertContains(resp_today, today_pending.order_code)
+        self.assertNotContains(resp_today, yesterday_pending.order_code)
+        self.assertNotContains(resp_today, today_confirmed.order_code)
+        self.assertNotContains(resp_today, other_pending.order_code)
+
+        # Switching to date_range=all includes both restaurant A pending orders
+        resp_all = self.client.get(
+            reverse('menus:order_list'),
+            {'status': 'pending', 'date_range': 'all'},
+        )
+        self.assertEqual(resp_all.status_code, 200)
+        self.assertEqual(resp_all.context['pending_orders_count'], 2)
+        self.assertEqual(resp_all.context['status_counts']['pending'], 2)
+        self.assertEqual(len(resp_all.context['orders']), 2)
+        self.assertContains(resp_all, today_pending.order_code)
+        self.assertContains(resp_all, yesterday_pending.order_code)
+        self.assertNotContains(resp_all, other_pending.order_code)
+
 
 class WhatsAppIntegrationTests(TestCase):
     def setUp(self):

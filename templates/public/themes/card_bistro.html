@@ -28,7 +28,7 @@
     <header class="px-3 pt-2.5 pb-1.5 text-center shrink-0 relative overflow-hidden border-b border-white/5">
       <!-- Subtle Blurred Banner Image Background -->
       {% if restaurant.cover_banner or restaurant.banner_image %}
-        <img src="{% if restaurant.cover_banner %}{{ restaurant.cover_banner.url }}{% else %}{{ restaurant.banner_image.url }}{% endif %}"
+        <img src="{% if restaurant.cover_banner %}{{ restaurant.cover_banner_url }}{% else %}{{ restaurant.banner_image.url }}{% endif %}"
              alt=""
              class="absolute inset-0 w-full h-full object-cover blur-[3px] opacity-20 scale-105 pointer-events-none">
         <div class="absolute inset-0 bg-[#141414]/85"></div>
@@ -38,7 +38,7 @@
       <div class="relative z-10 flex flex-col items-center justify-center">
         <div class="flex items-center justify-center gap-2 max-w-full">
           {% if restaurant.logo %}
-            <img src="{{ restaurant.logo.url }}" alt="Logo"
+            <img src="{{ restaurant.logo_url }}" alt="Logo"
                  class="w-7 h-7 rounded-full object-cover border border-[#FF7A00] shrink-0 shadow-sm">
           {% else %}
             <div class="w-7 h-7 rounded-full bg-[#FF7A00] border border-[#FF7A00] shrink-0 flex items-center justify-center text-xs font-black text-black">
@@ -136,7 +136,7 @@
             </div>
             <div class="flex flex-col items-center justify-center opacity-25 my-auto">
               {% if restaurant.logo %}
-                <img src="{{ restaurant.logo.url }}" alt="" class="w-14 h-14 rounded-full object-cover grayscale mb-2 border border-[#FF7A00]">
+                <img src="{{ restaurant.logo_url }}" alt="" class="w-14 h-14 rounded-full object-cover grayscale mb-2 border border-[#FF7A00]">
               {% else %}
                 <div class="w-14 h-14 rounded-full border-2 border-[#FF7A00] flex items-center justify-center text-2xl font-black text-[#FF7A00] mb-2">
                   {{ restaurant.name|slice:":1"|upper }}

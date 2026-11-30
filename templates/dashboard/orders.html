@@ -80,6 +80,11 @@
       {% else %}
         All clear
       {% endif %}
+      {% if older_pending_orders_count > 0 %}
+        <a href="?status=pending&date_range=all{% if q %}&q={{ q }}{% endif %}" class="ml-1 underline text-amber-700">
+          (+{{ older_pending_orders_count }} older)
+        </a>
+      {% endif %}
     </div>
   </div>
 
@@ -420,6 +425,11 @@
         {% endif %}
       </p>
       <div class="mt-4 flex items-center justify-center gap-2">
+        {% if older_pending_orders_count > 0 and current_status == 'pending' and date_range == 'today' %}
+          <a href="?status=pending&date_range=all{% if q %}&q={{ q }}{% endif %}" class="px-3 py-1.5 rounded-lg text-xs font-medium dash-btn-primary">
+            View {{ older_pending_orders_count }} Older Pending
+          </a>
+        {% endif %}
         {% if q or current_status != 'all' or date_range != 'today' %}
           <a href="{% url 'menus:order_list' %}" class="px-3 py-1.5 rounded-lg text-xs font-medium dash-btn-secondary">
             Clear Filters

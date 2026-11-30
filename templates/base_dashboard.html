@@ -19,7 +19,7 @@
       data-prism-color="{{ active_dashboard_color }}"
       data-restaurant-id="{{ active_restaurant.id|default:'' }}"
       data-latest-order-id="{{ latest_order_id|default:0 }}"
-      data-pending-count="{{ pending_orders_count|default:0 }}"
+      data-pending-count="{{ sidebar_pending_orders_count|default:0 }}"
       data-order-poll-url="{% url 'menus:order_poll' %}"
       data-order-list-url="{% url 'menus:order_list' %}"
       style="{{ dashboard_body_style }}">
@@ -164,10 +164,10 @@
             </svg>
             <span>Live Orders</span>
           </div>
-          {% if pending_orders_count and pending_orders_count > 0 %}
+          {% if sidebar_pending_orders_count and sidebar_pending_orders_count > 0 %}
             <span id="sidebar-pending-badge"
                   class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500 text-white shadow-sm">
-              {{ pending_orders_count }}
+              {{ sidebar_pending_orders_count }}
             </span>
           {% else %}
             <span id="sidebar-pending-badge"
