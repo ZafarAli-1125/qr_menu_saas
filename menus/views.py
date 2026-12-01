@@ -662,7 +662,6 @@ def qr_code_image(request):
             response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
     except ImportError:
-        # Graceful SVG placeholder if qrcode package isn't installed
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">'
             '<rect width="240" height="240" fill="#ffffff" stroke="#e2e8f0"/>'
@@ -680,13 +679,12 @@ def qr_code_image(request):
 
 CARDS_PER_PAGE = 4
 
-# Each theme: its template, and a rotating list of page-flip effects + color palettes.
 CARD_THEMES = {
     PublicMenuThemeSelection.THEME_CLASSIC_GREEN: {
         'template': 'public/themes/card_classic.html',
         'effects': ['book', 'flipy', 'fold', 'stack'],
         'palettes': [
-            {'bg': '#FAF6EE', 'primary': '#1F4532', 'accent': '#C59B43'},  # green & gold
+            {'bg': '#FAF6EE', 'primary': '#1F4532', 'accent': '#C59B43'},
         ],
     },
     PublicMenuThemeSelection.THEME_STREET_FLYER: {
@@ -722,14 +720,13 @@ class MenuPageBlock:
     def __init__(self, category, items, display_name, display_image):
         self.category = category
         self.items = items
-        self.page_items = items  # backward compatibility for templates
+        self.page_items = items
         self.display_name = display_name
-        self.name = display_name  # backward compatibility for templates
+        self.name = display_name
         self.display_image = display_image
 
     @property
     def weight(self):
-        # 1 (heading/spacing) + len(items), minimum weight 3
         return max(1 + len(self.items), 3)
 
     def __iter__(self):
@@ -743,13 +740,6 @@ class MenuPageBlock:
 
 
 def paginate_menu_blocks(categories, max_page_weight=20, max_blocks_per_page=4, max_items_per_block=12):
-    """
-    Pack active categories and their available items into pages based on weights.
-    - Block weight = max(1 + len(items), 3)
-    - Packs blocks while current_weight + block_weight <= max_page_weight and len(page) < max_blocks_per_page
-    - Automatically splits large categories (> max_items_per_block) across chunks with '(Cont.)'
-    - Automatically skips categories with 0 available items
-    """
     blocks = []
     for category in categories:
         items = getattr(category, 'available_items', None)
@@ -767,7 +757,6 @@ def paginate_menu_blocks(categories, max_page_weight=20, max_blocks_per_page=4, 
 
         cover_image = _category_cover(category, items)
 
-        # Split large category if more than max_items_per_block fit on a fresh page
         if len(items) <= max_items_per_block:
             blocks.append(MenuPageBlock(category, items, category.name, cover_image))
         else:
@@ -825,7 +814,6 @@ def public_menu(request, slug):
         .order_by('display_order', 'name')
     )
 
-    # Live theme preview via ?preview_theme=<key> without mutating the DB
     preview_theme = request.GET.get('preview_theme')
     selected_theme = (
         preview_theme
@@ -860,7 +848,6 @@ def public_menu(request, slug):
 
 
 def _local_pkt_date_bounds():
-    """Return local (Asia/Karachi) today date and aware [start, end) day bounds."""
     local_now = timezone.localtime(timezone.now())
     today = timezone.localdate(local_now)
     current_tz = timezone.get_current_timezone()
@@ -871,10 +858,6 @@ def _local_pkt_date_bounds():
 
 @login_required
 def order_list(request):
-    """
-    Dedicated Multi-Tenant Orders Dashboard.
-    Consistent local/PKT date filtering across KPI counters, status tabs, and table rows.
-    """
     restaurant = _get_active_restaurant(request)
     if not restaurant:
         messages.info(request, "Please create a restaurant to view orders.")
@@ -882,7 +865,6 @@ def order_list(request):
 
     base_qs = Order.objects.filter(restaurant=restaurant).prefetch_related('items')
 
-    # Top KPI metrics (Local PKT timezone)
     _, today_start, today_end = _local_pkt_date_bounds()
     week_start = today_start - timedelta(days=7)
     orders_today_qs = base_qs.filter(
@@ -897,7 +879,6 @@ def order_list(request):
         or Decimal('0.00')
     )
 
-    # Normalize & validate status and date_range filters
     valid_statuses = dict(Order.STATUS_CHOICES)
     raw_status = request.GET.get('status', 'all').lower().strip()
     current_status = raw_status if raw_status in valid_statuses else 'all'
@@ -916,7 +897,6 @@ def order_list(request):
     else:
         date_scoped_qs = base_qs
 
-    # Filter: Search query (Order Code, Customer Name, Phone, Address)
     q = request.GET.get('q', '').strip()
     filtered_base_qs = date_scoped_qs
     if q:
@@ -951,7 +931,6 @@ def order_list(request):
     if current_status != 'all':
         orders = orders.filter(status=current_status)
 
-    # Attach WhatsApp instant reply links
     for order in orders:
         order.whatsapp_reply_url = build_whatsapp_reply_url(order)
 
@@ -980,15 +959,10 @@ def order_list(request):
 @login_required
 @require_POST
 def order_status_update(request, order_id):
-    """
-    Updates order status with strict multi-tenant validation.
-    Supports both traditional POST redirect and asynchronous AJAX requests.
-    """
     restaurant = _get_active_restaurant(request)
     if not restaurant:
         return JsonResponse({'error': 'No active restaurant'}, status=400)
 
-    # Multi-tenant scoping: order must belong to the active restaurant owned by the user
     order = get_object_or_404(Order, pk=order_id, restaurant=restaurant)
 
     new_status = request.POST.get('status', '').strip().lower()
@@ -1019,10 +993,6 @@ def order_status_update(request, order_id):
 
 @login_required
 def order_poll(request):
-    """
-    Lightweight 12-second polling endpoint returning pending count, KPI stats,
-    and notification details for newly arrived pending orders.
-    """
     restaurant = _get_active_restaurant(request)
     if not restaurant:
         return JsonResponse({
@@ -1067,9 +1037,7 @@ def order_poll(request):
         status=Order.STATUS_PENDING,
     ).order_by('-id').first()
 
-    has_new = False
-    if since_id and latest_id > since_id:
-        has_new = True
+    has_new = bool(since_id and latest_id > since_id)
 
     def serialize_order(order):
         if not order:
@@ -1097,16 +1065,11 @@ def order_poll(request):
 @login_required
 @require_POST
 def order_simulate(request):
-    """
-    Creates a realistic simulated WhatsApp Order using available dishes from
-    the active restaurant to test the complete flow before connecting Meta Cloud API.
-    """
     restaurant = _get_active_restaurant(request)
     if not restaurant:
         messages.error(request, "No active restaurant found.")
         return redirect('menus:dashboard_overview')
 
-    # Find available dishes in this restaurant
     available_items = list(
         MenuItem.objects.filter(
             restaurant=restaurant,
@@ -1116,7 +1079,6 @@ def order_simulate(request):
 
     items_payload = []
     if available_items:
-        # Pick 1 to 3 items
         chosen_items = random.sample(
             available_items, min(len(available_items), random.randint(1, 3))
         )
@@ -1126,7 +1088,6 @@ def order_simulate(request):
                 'quantity': random.randint(1, 3),
             })
     else:
-        # Fallback items if restaurant has not populated menu yet
         items_payload = [
             {'name': 'Crispy Zinger Burger', 'unit_price': Decimal('550.00'), 'quantity': 2},
             {'name': 'Loaded Street Fries', 'unit_price': Decimal('300.00'), 'quantity': 1},
@@ -1188,7 +1149,7 @@ def whatsapp_webhook(request):
     Meta WhatsApp Cloud API (v25.0) Webhook Endpoint.
     - GET: Verifies hub.mode == 'subscribe' & hub.verify_token, echoes hub.challenge.
     - POST: Parses incoming messages, maps phone_number_id strictly to owning restaurant,
-            ignores status delivery receipts, and executes the interactive ordering bot.
+      ignores status delivery receipts, and executes the interactive ordering bot.
     """
     if request.method == 'GET':
         mode = request.GET.get('hub.mode', '')
@@ -1247,11 +1208,10 @@ def whatsapp_webhook(request):
                 continue
             messages_list = value.get('messages')
             if not messages_list:
-                # Ignore status delivery/read receipts and non-message events
                 continue
 
             metadata = value.get('metadata', {})
-            phone_number_id = (metadata.get('phone_number_id') or '').strip()
+            phone_number_id = str(metadata.get('phone_number_id') or '').strip()
             if not phone_number_id:
                 continue
 
@@ -1267,7 +1227,7 @@ def whatsapp_webhook(request):
             for msg in messages_list:
                 if not isinstance(msg, dict):
                     continue
-                msg_id = msg.get('id', '')
+                msg_id = str(msg.get('id') or '').strip()
                 raw_sender = msg.get('from') or msg.get('from_user_id') or ''
                 sender_is_user_id = not bool(msg.get('from')) and bool(msg.get('from_user_id'))
                 if not raw_sender:
@@ -1329,7 +1289,7 @@ def whatsapp_webhook(request):
                     )
                     if config is None:
                         config = configs[0]
-                        needs_restaurant_choice = True
+                        needs_restaurant_choice = len(configs) > 1
                 else:
                     existing_session = (
                         WhatsAppSession.objects.select_related(
@@ -1431,11 +1391,11 @@ def whatsapp_setup(request):
 
 
 @login_required
-@require_POST
 def whatsapp_test_message(request):
     """
     Fires a live test message via Meta WhatsApp Cloud API to verify Phone Number ID
     and Access Token validity directly from the dashboard.
+    Handles both POST test sends and direct GET visits cleanly.
     """
     restaurant = _get_active_restaurant(request)
     if not restaurant:
@@ -1443,31 +1403,36 @@ def whatsapp_test_message(request):
         return redirect('menus:dashboard_overview')
 
     config, _ = WhatsAppConfig.objects.get_or_create(restaurant=restaurant)
+    if request.method != 'POST':
+        return redirect('menus:whatsapp_setup')
+
     recipient = normalize_phone(request.POST.get('recipient_phone', ''))
     if not recipient:
-        messages.error(request, 'Please enter a valid recipient WhatsApp number (e.g. 923001234567).')
+        messages.error(request, 'Please enter a valid recipient WhatsApp number (e.g. 923293252977).')
         return redirect('menus:whatsapp_setup')
+
+    clean_ver = str(config.api_version or 'v25.0').strip().lstrip('[').split(']')[0]
+    if not clean_ver.startswith('v'):
+        clean_ver = 'v25.0'
 
     custom_text = (request.POST.get('test_message') or '').strip()
     if not custom_text:
         custom_text = (
-            f'Hello from *{restaurant.name}* via MenuFlow WhatsApp Cloud API ({config.api_version})! '
+            f'Hello from *{restaurant.name}* via MenuFlow WhatsApp Cloud API ({clean_ver})! '
             f'Your bot connection is active.'
         )
 
     result = send_text_message(config, recipient, custom_text)
     request.session['wa_test_result'] = {
-        'ok': result['ok'],
-        'status_code': result['status_code'],
+        'ok': bool(result.get('ok')),
+        'status_code': result.get('status_code', 0),
         'recipient': recipient,
-        'response': json.dumps(result['data'], indent=2) if result['data'] else '',
-        'error': result['error'],
+        'response': json.dumps(result.get('data') or {}, indent=2),
+        'error': str(result.get('error') or ''),
     }
-    if result['ok']:
+    if result.get('ok'):
         messages.success(request, f'Test WhatsApp message sent to +{recipient}!')
     else:
-        messages.error(request, f'Meta API Error: {result["error"]}')
+        messages.error(request, f'Meta API Error: {result.get("error") or "Unknown error"}')
 
     return redirect('menus:whatsapp_setup')
-
-
