@@ -1,5 +1,6 @@
 """
-Meta WhatsApp Cloud API (v25.0) Client & Multi-Tenant Ordering Bot State Machine.
+Meta WhatsApp Cloud API (v25.0) Client & Multi-Tenant Ordering Bot State Machine
+with Google Gemini Menu-Locked NLP Integration.
 Uses stdlib urllib.request so zero extra HTTP dependencies are required.
 """
 
@@ -11,6 +12,7 @@ import urllib.request
 
 from django.db.models import Count, Q
 
+from menus.ai_parser import parse_message_with_gemini
 from menus.models import MenuCategory, MenuItem, Order, WhatsAppConfig, WhatsAppSession
 from menus.services.order_service import create_order, normalize_phone
 
@@ -315,19 +317,27 @@ def _send_category_items(config: WhatsAppConfig, session: WhatsAppSession, categ
     send_interactive_list(config, session.customer_phone, body_text, 'Select Dish', sections)
 
 
-def _add_item_to_cart_and_reply(config: WhatsAppConfig, session: WhatsAppSession, item: MenuItem):
+def _add_item_to_cart_and_reply(
+    config: WhatsAppConfig,
+    session: WhatsAppSession,
+    item: MenuItem,
+    qty: int = 1,
+    send_reply: bool = True,
+):
+    qty = max(1, min(99, int(qty or 1)))
     cart = list(session.cart_json or [])
     found = False
     for entry in cart:
         if entry.get('menu_item_id') == item.id:
-            if int(entry.get('qty', 1)) >= 99:
-                send_text_message(
-                    config,
-                    session.customer_phone,
-                    f'*{config.restaurant.name}* — the maximum quantity for one dish is 99.',
-                )
+            if int(entry.get('qty', 1)) + qty > 99:
+                if send_reply:
+                    send_text_message(
+                        config,
+                        session.customer_phone,
+                        f'*{config.restaurant.name}* — the maximum quantity for one dish is 99.',
+                    )
                 return
-            entry['qty'] = int(entry.get('qty', 1)) + 1
+            entry['qty'] = int(entry.get('qty', 1)) + qty
             entry['price'] = str(item.effective_price)
             entry['name'] = item.name
             found = True
@@ -337,25 +347,26 @@ def _add_item_to_cart_and_reply(config: WhatsAppConfig, session: WhatsAppSession
             'menu_item_id': item.id,
             'name': item.name,
             'price': str(item.effective_price),
-            'qty': 1,
+            'qty': qty,
         })
 
     session.cart_json = cart
     session.state = WhatsAppSession.STATE_CART_REVIEW
     session.save(update_fields=['cart_json', 'state', 'updated_at'])
 
-    summary_lines, total = _format_cart_summary(cart)
-    body_text = (
-        f'*{config.restaurant.name}* — added *{item.name}* to your cart!\n\n'
-        f'🛒 *Your Cart:*\n{summary_lines}\n\n'
-        f'💰 *Total:* PKR {total:,.2f}'
-    )
-    buttons = [
-        ('act_more', 'Add More Items'),
-        ('act_checkout', 'Checkout / Order'),
-        ('act_clear', 'Clear Cart'),
-    ]
-    send_interactive_buttons(config, session.customer_phone, body_text, buttons)
+    if send_reply:
+        summary_lines, total = _format_cart_summary(cart)
+        body_text = (
+            f'*{config.restaurant.name}* — added *{qty}× {item.name}* to your cart!\n\n'
+            f'🛒 *Your Cart:*\n{summary_lines}\n\n'
+            f'💰 *Total:* PKR {total:,.2f}'
+        )
+        buttons = [
+            ('act_more', 'Add More Items'),
+            ('act_checkout', 'Checkout / Order'),
+            ('act_clear', 'Clear Cart'),
+        ]
+        send_interactive_buttons(config, session.customer_phone, body_text, buttons)
 
 
 def _finalize_whatsapp_order(
@@ -425,6 +436,202 @@ def _finalize_whatsapp_order(
     )
     send_text_message(config, session.customer_phone, receipt)
     return order
+
+
+def _handle_text_with_gemini(
+    config: WhatsAppConfig,
+    session: WhatsAppSession,
+    text: str,
+    msg_id: str,
+    base_url: str = '',
+) -> bool:
+    """
+    Uses Google Gemini 2.5 Flash strictly scoped to this restaurant's menu
+    to understand natural language, Roman Urdu, and spelling mistakes.
+    Returns True if Gemini handled the message, False to fall back to deterministic rules.
+    """
+    available_items = list(
+        MenuItem.objects.filter(
+            restaurant=config.restaurant,
+            availability_status=MenuItem.STATUS_AVAILABLE,
+        )
+        .select_related('category')
+        .order_by('category__display_order', 'name')
+    )
+    menu_catalog = [
+        {
+            'id': item.id,
+            'name': item.name,
+            'price': float(item.effective_price),
+            'category': item.category.name if item.category else 'General',
+        }
+        for item in available_items
+    ]
+
+    ai_result = parse_message_with_gemini(
+        user_text=text,
+        restaurant_name=config.restaurant.name,
+        menu_items=menu_catalog,
+        current_state=session.state or WhatsAppSession.STATE_IDLE,
+    )
+
+    intent = ai_result.get('intent', 'fallback')
+    if intent == 'fallback':
+        return False
+
+    ai_reply = (ai_result.get('reply') or '').strip()
+
+    # 1. Cancel / Clear Cart
+    if intent == 'cancel':
+        session.cart_json = []
+        session.state = WhatsAppSession.STATE_IDLE
+        session.selected_category_id = None
+        session.save(update_fields=['cart_json', 'state', 'selected_category_id', 'updated_at'])
+        send_text_message(
+            config,
+            session.customer_phone,
+            ai_reply
+            or f'*{config.restaurant.name}* — 🗑️ Your order/cart has been cancelled. Send *Menu* anytime to start again.',
+        )
+        return True
+
+    # 2. Strictly stay inside restaurant menu scope (reject off-topic or unavailable items)
+    if intent in ('off_topic', 'out_of_menu'):
+        send_text_message(
+            config,
+            session.customer_phone,
+            ai_reply
+            or f'*{config.restaurant.name}* — Sorry, I can only assist with items on our menu. Send *Menu* to see available dishes.',
+        )
+        return True
+
+    # 3. Greeting or Menu request (including phrases like "i want to by", "menu dikhao")
+    if intent in ('greet', 'show_menu'):
+        _send_categories_menu(config, session, base_url=base_url, greeting=True)
+        return True
+
+    # 4. Add items with spelling correction & multi-tenant DB lookup
+    if intent == 'add_items':
+        matched_items = ai_result.get('items') or []
+        added_summary = []
+
+        for entry in matched_items:
+            try:
+                item_id = int(entry.get('id'))
+                qty = max(1, min(99, int(entry.get('qty') or 1)))
+            except (TypeError, ValueError):
+                continue
+
+            item = MenuItem.objects.filter(
+                pk=item_id,
+                restaurant=config.restaurant,
+                availability_status=MenuItem.STATUS_AVAILABLE,
+            ).first()
+            if not item:
+                continue
+
+            _add_item_to_cart_and_reply(config, session, item, qty=qty, send_reply=False)
+            added_summary.append(f'{qty}× {item.name}')
+
+        if not added_summary:
+            send_text_message(
+                config,
+                session.customer_phone,
+                ai_reply
+                or f'*{config.restaurant.name}* — I could not find that dish on our menu. Send *Menu* to browse available dishes.',
+            )
+            return True
+
+        summary_lines, total = _format_cart_summary(session.cart_json)
+        body_text = (
+            f'*{config.restaurant.name}* — added *{", ".join(added_summary)}* to your cart!\n\n'
+            f'🛒 *Your Cart:*\n{summary_lines}\n\n'
+            f'💰 *Total:* PKR {total:,.2f}'
+        )
+        buttons = [
+            ('act_more', 'Add More Items'),
+            ('act_checkout', 'Checkout / Order'),
+            ('act_clear', 'Clear Cart'),
+        ]
+        send_interactive_buttons(config, session.customer_phone, body_text, buttons)
+        return True
+
+    # 5. Checkout / Order confirmation trigger
+    if intent == 'confirm_order':
+        if not session.cart_json:
+            _send_categories_menu(config, session, base_url=base_url, greeting=True)
+            return True
+        session.state = WhatsAppSession.STATE_SELECTING_ORDER_TYPE
+        session.save(update_fields=['state', 'updated_at'])
+        send_interactive_buttons(
+            config,
+            session.customer_phone,
+            'How would you like to receive your order?',
+            [
+                ('type_delivery', 'Delivery'),
+                ('type_takeaway', 'Takeaway'),
+                ('type_dine_in', 'Dine-in'),
+            ],
+        )
+        return True
+
+    # 6. Order Type selection via natural text
+    if intent == 'set_delivery_type':
+        if not session.cart_json:
+            _send_categories_menu(config, session, base_url=base_url, greeting=True)
+            return True
+
+        d_type = (ai_result.get('delivery_type') or 'delivery').lower()
+        if d_type in ('pickup', 'takeaway'):
+            session.order_type = Order.TYPE_TAKEAWAY
+            session.save(update_fields=['order_type', 'updated_at'])
+            _finalize_whatsapp_order(config, session, msg_id, address='')
+            return True
+        elif d_type in ('dine_in', 'dine-in'):
+            session.order_type = Order.TYPE_DINE_IN
+            session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
+            session.save(update_fields=['order_type', 'state', 'updated_at'])
+            send_text_message(
+                config,
+                session.customer_phone,
+                '🍽️ Great! Please type your *Table Number*:',
+            )
+            return True
+        else:
+            session.order_type = Order.TYPE_DELIVERY
+            session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
+            session.save(update_fields=['order_type', 'state', 'updated_at'])
+            send_text_message(
+                config,
+                session.customer_phone,
+                '🛵 Great! Please type your full *Delivery Address* (street, area, landmark):',
+            )
+            return True
+
+    # 7. Delivery Address / Table Number
+    if intent == 'set_address':
+        if not session.cart_json:
+            _send_categories_menu(config, session, base_url=base_url, greeting=True)
+            return True
+
+        clean_addr = (ai_result.get('address') or text).strip()
+        if session.order_type == Order.TYPE_DELIVERY and len(clean_addr) < 8:
+            send_text_message(
+                config,
+                session.customer_phone,
+                '📍 Please enter a complete delivery address (house/street/landmark), or send *Cancel* to reset.',
+            )
+            return True
+
+        _finalize_whatsapp_order(config, session, msg_id, address=clean_addr)
+        return True
+
+    # 8. Unclear message -> show polite menu-scoped guidance
+    if ai_reply:
+        send_text_message(config, session.customer_phone, ai_reply)
+        return True
+
+    return False
 
 
 def handle_incoming_message(
@@ -591,12 +798,24 @@ def handle_incoming_message(
             )
             return
 
-    # 6. Awaiting Address / Table Number
+    # 6. Natural text messages -> Route through Google Gemini (Menu-Scoped NLP)
+    if msg_type == 'text' and text and not text.isdigit():
+        if _handle_text_with_gemini(config, session, text, msg_id, base_url=base_url):
+            return
+
+    # 7. Fallback Awaiting Address / Table Number (if Gemini API is unavailable/fallback)
     if session.state == WhatsAppSession.STATE_AWAITING_ADDRESS and text:
+        if session.order_type == Order.TYPE_DELIVERY and len(text) < 8:
+            send_text_message(
+                config,
+                session.customer_phone,
+                '📍 Please enter a complete delivery address (house/street/landmark), or send *Menu* to restart.',
+            )
+            return
         _finalize_whatsapp_order(config, session, msg_id, address=text)
         return
 
-    # 7. Default fallback for idle / unrecognized input
+    # 8. Default fallback for idle / unrecognized input
     _send_categories_menu(config, session, base_url=base_url, greeting=True)
 
 
@@ -627,4 +846,3 @@ def send_order_status_notification(config: WhatsAppConfig, order: Order) -> dict
     if not text:
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'No notification template for status'}
     return send_text_message(config, order.customer_phone, text)
-
