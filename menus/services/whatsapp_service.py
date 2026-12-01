@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 
 RESET_TRIGGERS = {'hi', 'hello', 'hey', 'menu', 'start', '0', 'order', 'salam', 'assalam'}
 
-# Safe model constant lookups (never crash on AttributeError)
 STATE_IDLE = getattr(WhatsAppSession, 'STATE_IDLE', 'idle')
 STATE_SELECTING_CATEGORY = getattr(WhatsAppSession, 'STATE_SELECTING_CATEGORY', 'selecting_category')
 STATE_SELECTING_ITEM = getattr(WhatsAppSession, 'STATE_SELECTING_ITEM', 'selecting_item')
@@ -160,10 +159,7 @@ def send_whatsapp_test_message(
 
 
 def send_interactive_buttons(config: WhatsAppConfig, to_phone: str, body_text: str, buttons: list) -> dict:
-    """
-    Sends up to 3 interactive reply buttons per Meta Cloud API specification.
-    `buttons` accepts list of (id, title) tuples or {'id': ..., 'title': ...} dicts.
-    """
+    """Sends up to 3 interactive reply buttons per Meta Cloud API specification."""
     clean_to = _recipient_id(to_phone)
     formatted_buttons = []
     for btn in buttons[:3]:
@@ -287,7 +283,6 @@ def _format_cart_summary(cart_json: list) -> tuple[str, Decimal]:
 
 
 def _build_full_chat_menu(restaurant) -> str:
-    """Builds a simple, easy-to-read text menu with prices directly inside WhatsApp chat."""
     items = list(
         MenuItem.objects.filter(
             restaurant=restaurant,
@@ -534,6 +529,27 @@ def _finalize_whatsapp_order(
     return order
 
 
+def _fallback_match_items(restaurant, text: str, available_items: list[MenuItem]) -> list[tuple[MenuItem, int]]:
+    """Fallback matcher when Gemini is unavailable or misses item IDs."""
+    clean_words = set(re.findall(r'[a-z0-9]+', text.lower()))
+    stopwords = {'do', 'de', 'dena', 'dedo', 'chaie', 'chahiye', 'aur', 'ek', 'ik', 'one', 'please', 'order', 'karo', 'kro'}
+    qty_match = re.search(r'\b(\d+)\b', text)
+    qty = max(1, min(99, int(qty_match.group(1)))) if qty_match else 1
+
+    keywords = [w for w in clean_words if len(w) >= 3 and w not in stopwords]
+    if not keywords:
+        return []
+
+    matched = []
+    for item in available_items:
+        item_words = set(re.findall(r'[a-z0-9]+', item.name.lower()))
+        if any(kw in item_words or any(kw in iw for iw in item_words if len(kw) >= 4) for kw in keywords):
+            matched.append((item, qty))
+            if len(matched) >= 3:
+                break
+    return matched
+
+
 def _handle_text_with_gemini(
     config: WhatsAppConfig,
     session: WhatsAppSession,
@@ -541,11 +557,6 @@ def _handle_text_with_gemini(
     msg_id: str,
     base_url: str = '',
 ) -> bool:
-    """
-    Uses Google Gemini 2.5 Flash strictly scoped to this restaurant's menu
-    to understand natural language, Roman Urdu, spelling mistakes, confirmations,
-    and delivery address + contact number extraction.
-    """
     available_items = list(
         MenuItem.objects.filter(
             restaurant=config.restaurant,
@@ -574,11 +585,34 @@ def _handle_text_with_gemini(
 
     intent = ai_result.get('intent', 'fallback')
     if intent == 'fallback':
+        fallback_pairs = _fallback_match_items(config.restaurant, text, available_items)
+        if fallback_pairs:
+            added_summary = []
+            for item, qty in fallback_pairs:
+                _add_item_to_cart_and_reply(config, session, item, qty=qty, send_reply=False)
+                added_summary.append(f'{qty}× {item.name}')
+            summary_lines, total = _format_cart_summary(session.cart_json)
+            body_text = (
+                f'*{config.restaurant.name}* — added *{", ".join(added_summary)}* to your cart!\n\n'
+                f'🛒 *Your Cart:*\n{summary_lines}\n\n'
+                f'💰 *Total:* PKR {total:,.2f}\n\n'
+                'Aur kuch add karna hai toh dish ka naam likhein, warna *Checkout / Order* dabayein ya *"bas confirm"* likhein.'
+            )
+            send_interactive_buttons(
+                config,
+                session.customer_phone,
+                body_text,
+                [
+                    ('act_more', 'Add More Items'),
+                    ('act_checkout', 'Checkout / Order'),
+                    ('act_clear', 'Clear Cart'),
+                ],
+            )
+            return True
         return False
 
     ai_reply = (ai_result.get('reply') or '').strip()
 
-    # 1. Cancel / Clear Cart
     if intent == 'cancel':
         session.cart_json = []
         session.state = STATE_IDLE
@@ -592,7 +626,6 @@ def _handle_text_with_gemini(
         )
         return True
 
-    # 2. Strictly stay inside restaurant menu scope
     if intent in ('off_topic', 'out_of_menu'):
         send_text_message(
             config,
@@ -602,7 +635,6 @@ def _handle_text_with_gemini(
         )
         return True
 
-    # 3. Menu / Category inquiry -> reply directly inside chat (NO web link)
     if intent == 'show_menu':
         session.state = STATE_SELECTING_CATEGORY
         session.save(update_fields=['state', 'updated_at'])
@@ -614,7 +646,6 @@ def _handle_text_with_gemini(
         _send_categories_menu(config, session, base_url=base_url, greeting=True)
         return True
 
-    # 4. Add items with spelling correction & multi-tenant DB lookup
     if intent == 'add_items':
         matched_items = ai_result.get('items') or []
         added_summary = []
@@ -636,6 +667,12 @@ def _handle_text_with_gemini(
 
             _add_item_to_cart_and_reply(config, session, item, qty=qty, send_reply=False)
             added_summary.append(f'{qty}× {item.name}')
+
+        if not added_summary:
+            fallback_pairs = _fallback_match_items(config.restaurant, text, available_items)
+            for item, qty in fallback_pairs:
+                _add_item_to_cart_and_reply(config, session, item, qty=qty, send_reply=False)
+                added_summary.append(f'{qty}× {item.name}')
 
         if not added_summary:
             send_text_message(
@@ -661,7 +698,6 @@ def _handle_text_with_gemini(
         send_interactive_buttons(config, session.customer_phone, body_text, buttons)
         return True
 
-    # 5. Checkout / Order confirmation trigger (e.g. "nhn bs ye han", "bas confirm", "done")
     if intent == 'confirm_order':
         if not session.cart_json:
             _send_categories_menu(config, session, base_url=base_url, greeting=True)
@@ -669,7 +705,6 @@ def _handle_text_with_gemini(
         _ask_order_type(config, session)
         return True
 
-    # 6. Order Type selection via natural text
     if intent == 'set_delivery_type':
         if not session.cart_json:
             _send_categories_menu(config, session, base_url=base_url, greeting=True)
@@ -719,7 +754,6 @@ def _handle_text_with_gemini(
             )
             return True
 
-    # 7. Delivery Address / Table Number (cleaned & corrected by Gemini)
     if intent == 'set_address':
         if not session.cart_json:
             _send_categories_menu(config, session, base_url=base_url, greeting=True)
@@ -745,7 +779,6 @@ def _handle_text_with_gemini(
         )
         return True
 
-    # 8. Unclear message -> show polite menu-scoped guidance
     if ai_reply:
         send_text_message(config, session.customer_phone, ai_reply)
         return True
@@ -762,9 +795,6 @@ def handle_incoming_message(
     msg_payload: str = '',
     base_url: str = '',
 ):
-    """
-    Conversational state machine for Meta WhatsApp Cloud API incoming messages.
-    """
     clean_phone = normalize_phone(sender_phone)
     if not clean_phone:
         return
@@ -782,7 +812,6 @@ def handle_incoming_message(
         customer_phone=clean_phone,
     )
 
-    # Deduplicate retried Meta webhook deliveries
     if msg_id and session.last_message_id == msg_id:
         logger.info(f'[WhatsApp Bot] Ignoring duplicate msg_id={msg_id} for {clean_phone}')
         return
@@ -795,12 +824,10 @@ def handle_incoming_message(
     reply_id = (msg_payload or '').strip() if msg_type in ('interactive', 'button') else ''
     lower_text = text.lower()
 
-    # 1. Global reset / welcome triggers
     if lower_text in RESET_TRIGGERS or selected_config:
         _send_categories_menu(config, session, base_url=base_url, greeting=True)
         return
 
-    # 2. Cart button actions
     if reply_id == 'act_more':
         _send_categories_menu(config, session, base_url=base_url, greeting=False)
         return
@@ -825,7 +852,6 @@ def handle_incoming_message(
         _ask_order_type(config, session)
         return
 
-    # 3. Category selection via interactive ID (`cat_<id>`) or numbered fallback
     if reply_id.startswith('cat_'):
         try:
             cat_id = int(reply_id.split('_', 1)[1])
@@ -843,7 +869,6 @@ def handle_incoming_message(
             _send_category_items(config, session, categories[idx])
             return
 
-    # 4. Item selection via interactive ID (`item_<id>`) or numbered fallback
     if reply_id.startswith('item_'):
         try:
             item_id = int(reply_id.split('_', 1)[1])
@@ -875,7 +900,6 @@ def handle_incoming_message(
             _add_item_to_cart_and_reply(config, session, items[idx])
             return
 
-    # 5. Order Type selection (`type_delivery`, `type_takeaway`, `type_dine_in` or exact text)
     if reply_id in ('type_delivery', 'type_takeaway', 'type_dine_in') or (
         session.state == STATE_SELECTING_ORDER_TYPE
         and lower_text in ('delivery', 'takeaway', 'dine-in', 'dine in', 'dine_in')
@@ -906,12 +930,10 @@ def handle_incoming_message(
             )
             return
 
-    # 6. Natural text messages -> Route through Google Gemini (Menu-Scoped NLP)
     if msg_type == 'text' and text and not text.isdigit():
         if _handle_text_with_gemini(config, session, text, msg_id, base_url=base_url):
             return
 
-    # 7. Fallback Awaiting Address / Table Number (if Gemini API is unavailable/fallback)
     if session.state == STATE_AWAITING_ADDRESS and text:
         if session.order_type == TYPE_DELIVERY and len(text) < 8:
             send_text_message(
@@ -923,15 +945,10 @@ def handle_incoming_message(
         _finalize_whatsapp_order(config, session, msg_id, address=text)
         return
 
-    # 8. Default fallback for idle / unrecognized input
     _send_categories_menu(config, session, base_url=base_url, greeting=True)
 
 
 def send_order_status_notification(config: WhatsAppConfig, order: Order) -> dict:
-    """
-    Sends a polite status update notification to the customer when restaurant staff
-    update the order status in /dashboard/orders/.
-    """
     status_messages = {
         getattr(Order, 'STATUS_CONFIRMED', 'confirmed'): (
             f'✅ Good news {order.customer_name}! Your order *#{order.order_code}* at '

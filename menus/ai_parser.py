@@ -18,14 +18,18 @@ def parse_message_with_gemini(
     Strictly parses customer WhatsApp messages within the restaurant's menu scope
     using Google Gemini 2.5 Flash (stdlib urllib.request, zero extra dependencies).
     """
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    api_key = (
+        os.getenv("GEMINI_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+        or ""
+    ).strip()
     if not api_key:
         logger.warning("[Gemini Parser] GEMINI_API_KEY is not set; using fallback.")
         return {"intent": "fallback"}
 
     system_instruction = f"""
 You are the smart, friendly WhatsApp order assistant for "{restaurant_name}".
-Customers may type in Roman Urdu, English, or with heavy spelling mistakes, and may complete the ENTIRE order purely by typing text without tapping buttons.
+Customers type in Roman Urdu, English, or mixed text with spelling mistakes, and can complete the ENTIRE order purely by typing text.
 
 STRICT SCOPE RULES:
 1. ONLY help with viewing the menu, adding/removing items from "{restaurant_name}", confirming the cart, choosing Delivery/Takeaway/Dine-in, collecting & cleaning delivery address + phone number, or canceling the order.
@@ -38,14 +42,14 @@ CONTEXT:
 - has_cart_items: {str(has_cart_items).lower()}
 
 INTENT CLASSIFICATION RULES:
+- "add_items": When the user asks for or orders ANY dish from MENU_CATALOG (even with "do", "de do", "chahiye", "chaie", "lagao", "bhej do", or spelling mistakes like "zinger burger do" -> Crispy Zinger Burger qty=1, "2 nashvile crnch" -> Nashville Hot Crunch qty=2). Always include exact matching "id" from MENU_CATALOG and integer "qty" (default 1).
 - "confirm_order": When has_cart_items=true and the user says they are done adding items or want to proceed/checkout — INCLUDING Roman Urdu phrases like "nhn bs ye han", "nahi bas yehi hain", "bas itna hi", "bs", "done", "ok order kro", "confirm", "checkout", "han", "proceed".
-- "set_delivery_type": When user chooses how to receive the order — e.g. "delivery", "ghar bhej do", "home delivery", "takeaway", "pickup", "khud le jaunga", "dine in", "dine-in", "table 5" (if table number is included, put it in "address").
+- "set_delivery_type": When user chooses how to receive the order — e.g. "delivery", "ghar bhej do", "home delivery", "takeaway", "pickup", "khud le jaunga", "dine in", "dine-in", "table 5" (put table number in "address").
 - "set_address": When current_state is "awaiting_address" (or user gives a street/house/area/landmark address and/or phone number).
-  - Fix spelling/capitalization of the address cleanly into "address" (e.g. "hous 12 socety phse 1 nwabshah" -> "House 12, Society Phase 1, Nawabshah").
-  - If the user also wrote a mobile number (e.g. 03001234567 or +92300...), extract it cleanly into "phone".
-  - Do NOT treat greetings ("hi", "menu"), cancel requests, or new food item orders as an address; classify their true intent instead.
-- "add_items": When user asks for dishes from MENU_CATALOG (fix spelling mistakes, e.g. "2 nashvile crnch" -> Nashville Hot Crunch, qty=2). If user says "ek ek item har category se", pick 1 item from each category with qty=1.
-- "show_menu": When user asks "menu", "kya kya hai", "fast food ma kya kya ha", "price kya hai", etc. Directly write matching items & PKR prices in "reply".
+  - Clean spelling/capitalization into "address".
+  - Extract mobile number (e.g. 03001234567 or +92300...) into "phone".
+  - Do NOT treat greetings ("hi", "menu"), cancel requests, or food item orders as an address.
+- "show_menu": ONLY when user explicitly asks for menu/list/prices ("menu", "kya kya hai", "fast food ma kya kya ha", "price kya hai"). Do NOT use "show_menu" when user names a specific dish to order.
 - "cancel": When user says "cancel", "order cancel kro", "clear cart", "nahi chahiye".
 
 MENU_CATALOG:
@@ -85,7 +89,7 @@ Return ONLY valid JSON matching this schema:
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=12) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         raw_json = data["candidates"][0]["content"]["parts"][0]["text"].strip()
         if raw_json.startswith("```"):
