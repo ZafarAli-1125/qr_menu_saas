@@ -50,15 +50,18 @@ def _recipient_id(raw_recipient: str) -> str:
 def _post_graph_api(config: WhatsAppConfig, payload: dict) -> dict:
     """
     Executes an outbound HTTP POST to Meta Graph API messages endpoint.
-    Always catches network/HTTP errors safely and returns structured result dict.
+    Sanitizes api_version so malformed DB values never break urllib.
     """
     if not config or not config.phone_number_id or not config.access_token:
         msg = 'Missing WhatsApp Phone Number ID or Access Token.'
         logger.warning(f'[WhatsApp API] Skipped send: {msg}')
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': msg}
 
-    api_version = (config.api_version or 'v25.0').strip()
-    url = f'[https://graph.facebook.com/](https://graph.facebook.com/){api_version}/{config.phone_number_id}/messages'
+    raw_ver = (config.api_version or 'v25.0').strip().lstrip('[').split(']')[0]
+    api_version = raw_ver if (raw_ver.startswith('v') and len(raw_ver) <= 10) else 'v25.0'
+    phone_id = str(config.phone_number_id).strip()
+    url = 'https://' + f'[graph.facebook.com/](https://graph.facebook.com/){api_version}/{phone_id}/messages'
+
     body = json.dumps(payload).encode('utf-8')
     headers = {
         'Authorization': f'Bearer {config.access_token.strip()}',
@@ -84,10 +87,10 @@ def _post_graph_api(config: WhatsAppConfig, payload: dict) -> dict:
             or raw_err
             or f'HTTP {exc.code}: {exc.reason}'
         )
-        logger.error(f'[WhatsApp API HTTPError] status={exc.code} phone_id={config.phone_number_id}: {err_msg}')
+        logger.error(f'[WhatsApp API HTTPError] status={exc.code} phone_id={phone_id}: {err_msg}')
         return {'ok': False, 'status_code': exc.code, 'data': err_data, 'error': err_msg}
     except Exception as exc:
-        logger.error(f'[WhatsApp API Error] phone_id={config.phone_number_id}: {exc}')
+        logger.error(f'[WhatsApp API Error] phone_id={phone_id}: {exc}')
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': str(exc)}
 
 

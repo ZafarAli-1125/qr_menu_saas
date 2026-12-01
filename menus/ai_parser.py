@@ -63,7 +63,8 @@ Return ONLY valid JSON matching this schema:
 """
 
     url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "https://"
+        "generativelanguage.googleapis.com/v1beta/models/"
         f"gemini-2.5-flash:generateContent?key={api_key}"
     )
 
