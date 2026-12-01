@@ -1,6 +1,6 @@
 """
 Meta WhatsApp Cloud API (v25.0) Client & Multi-Tenant Ordering Bot State Machine
-with Google Gemini Menu-Locked NLP Integration.
+with Google Gemini Menu-Locked NLP Integration (Chat-First, No Web Links).
 Uses stdlib urllib.request so zero extra HTTP dependencies are required.
 """
 
@@ -100,7 +100,7 @@ def send_text_message(config: WhatsAppConfig, to_phone: str, body_text: str) -> 
         'to': clean_to,
         'type': 'text',
         'text': {
-            'preview_url': True,
+            'preview_url': False,
             'body': str(body_text)[:4096],
         },
     }
@@ -234,6 +234,35 @@ def _format_cart_summary(cart_json: list) -> tuple[str, Decimal]:
     return ('\n'.join(lines), total.quantize(Decimal('0.01')))
 
 
+def _build_full_chat_menu(restaurant) -> str:
+    """Builds a simple, easy-to-read text menu with prices directly inside WhatsApp chat."""
+    items = list(
+        MenuItem.objects.filter(
+            restaurant=restaurant,
+            availability_status=MenuItem.STATUS_AVAILABLE,
+        )
+        .select_related('category')
+        .order_by('category__display_order', 'display_order', 'name')
+    )
+    if not items:
+        return f'*{restaurant.name}* — there are currently no available menu items online.'
+
+    lines = [f'🍽️ *{restaurant.name} — Menu*\n']
+    current_cat = None
+    for item in items:
+        cat_name = item.category.name if item.category else 'Specials'
+        if cat_name != current_cat:
+            current_cat = cat_name
+            lines.append(f'*{cat_name}:*')
+        lines.append(f'• {item.name} — *PKR {item.effective_price:,.0f}*')
+
+    lines.append(
+        '\n✍️ *Order karne ke liye bas dish ka naam aur quantity likh dein*\n'
+        '(Masalan: _2 Nashville Hot Crunch_) ya neeche *Browse Menu* button dabayein:'
+    )
+    return '\n'.join(lines)
+
+
 def _send_categories_menu(config: WhatsAppConfig, session: WhatsAppSession, base_url: str = '', greeting: bool = True):
     restaurant = config.restaurant
     categories = _get_active_categories_with_items(restaurant)
@@ -245,19 +274,13 @@ def _send_categories_menu(config: WhatsAppConfig, session: WhatsAppSession, base
         )
         return
 
-    menu_path = restaurant.get_public_menu_url()
-    full_menu_url = f'{base_url.rstrip("/")}{menu_path}' if base_url else menu_path
-
+    full_menu_text = _build_full_chat_menu(restaurant)
     if greeting:
         welcome = (config.welcome_message or '').strip()
-        welcome = (
-            f'*{restaurant.name}* — {welcome}'
-            if welcome
-            else f'*{restaurant.name}* — Welcome! 🍽️\nSelect a category below to browse dishes and order.'
-        )
-        body_text = f'{welcome}\n\n📖 Digital Menu: {full_menu_url}'
+        header = f'*{restaurant.name}* — {welcome}\n\n' if welcome else ''
+        body_text = f'{header}{full_menu_text}'
     else:
-        body_text = f'*{restaurant.name}* — choose another category:\n📖 Digital Menu: {full_menu_url}'
+        body_text = full_menu_text
 
     rows = [
         {
@@ -273,7 +296,7 @@ def _send_categories_menu(config: WhatsAppConfig, session: WhatsAppSession, base
     session.selected_category_id = None
     session.save(update_fields=['state', 'selected_category_id', 'updated_at'])
 
-    send_interactive_list(config, session.customer_phone, body_text, 'Browse Menu', sections)
+    send_interactive_list(config, session.customer_phone, body_text[:1024], 'Browse Menu', sections)
 
 
 def _send_category_items(config: WhatsAppConfig, session: WhatsAppSession, category: MenuCategory):
@@ -447,8 +470,7 @@ def _handle_text_with_gemini(
 ) -> bool:
     """
     Uses Google Gemini 2.5 Flash strictly scoped to this restaurant's menu
-    to understand natural language, Roman Urdu, and spelling mistakes.
-    Returns True if Gemini handled the message, False to fall back to deterministic rules.
+    to understand natural language, Roman Urdu, and spelling mistakes directly in chat.
     """
     available_items = list(
         MenuItem.objects.filter(
@@ -495,7 +517,7 @@ def _handle_text_with_gemini(
         )
         return True
 
-    # 2. Strictly stay inside restaurant menu scope (reject off-topic or unavailable items)
+    # 2. Strictly stay inside restaurant menu scope
     if intent in ('off_topic', 'out_of_menu'):
         send_text_message(
             config,
@@ -505,8 +527,15 @@ def _handle_text_with_gemini(
         )
         return True
 
-    # 3. Greeting or Menu request (including phrases like "i want to by", "menu dikhao")
-    if intent in ('greet', 'show_menu'):
+    # 3. Menu / Category inquiry -> reply directly inside chat (NO web link)
+    if intent == 'show_menu':
+        session.state = WhatsAppSession.STATE_SELECTING_CATEGORY
+        session.save(update_fields=['state', 'updated_at'])
+        menu_reply = ai_reply or _build_full_chat_menu(config.restaurant)
+        send_text_message(config, session.customer_phone, menu_reply)
+        return True
+
+    if intent == 'greet':
         _send_categories_menu(config, session, base_url=base_url, greeting=True)
         return True
 
