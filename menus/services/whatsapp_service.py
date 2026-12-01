@@ -1,6 +1,6 @@
 """
 Meta WhatsApp Cloud API (v25.0) Client & Multi-Tenant Ordering Bot State Machine
-with Google Gemini Menu-Locked NLP Integration (Chat-First, No Web Links).
+with Google Gemini Menu-Locked NLP Integration (Full Conversational Ordering).
 Uses stdlib urllib.request so zero extra HTTP dependencies are required.
 """
 
@@ -58,7 +58,7 @@ def _post_graph_api(config: WhatsAppConfig, payload: dict) -> dict:
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': msg}
 
     api_version = (config.api_version or 'v25.0').strip()
-    url = f'https://graph.facebook.com/{api_version}/{config.phone_number_id}/messages'
+    url = f'[https://graph.facebook.com/](https://graph.facebook.com/){api_version}/{config.phone_number_id}/messages'
     body = json.dumps(payload).encode('utf-8')
     headers = {
         'Authorization': f'Bearer {config.access_token.strip()}',
@@ -382,7 +382,8 @@ def _add_item_to_cart_and_reply(
         body_text = (
             f'*{config.restaurant.name}* — added *{qty}× {item.name}* to your cart!\n\n'
             f'🛒 *Your Cart:*\n{summary_lines}\n\n'
-            f'💰 *Total:* PKR {total:,.2f}'
+            f'💰 *Total:* PKR {total:,.2f}\n\n'
+            'Aur kuch add karna hai toh dish ka naam likhein, warna *Checkout / Order* dabayein ya *"bas confirm"* likhein.'
         )
         buttons = [
             ('act_more', 'Add More Items'),
@@ -392,11 +393,27 @@ def _add_item_to_cart_and_reply(
         send_interactive_buttons(config, session.customer_phone, body_text, buttons)
 
 
+def _ask_order_type(config: WhatsAppConfig, session: WhatsAppSession):
+    session.state = WhatsAppSession.STATE_SELECTING_ORDER_TYPE
+    session.save(update_fields=['state', 'updated_at'])
+    send_interactive_buttons(
+        config,
+        session.customer_phone,
+        'How would you like to receive your order? (Type *Delivery*, *Takeaway*, or *Dine-in* or tap below)',
+        [
+            ('type_delivery', 'Delivery'),
+            ('type_takeaway', 'Takeaway'),
+            ('type_dine_in', 'Dine-in'),
+        ],
+    )
+
+
 def _finalize_whatsapp_order(
     config: WhatsAppConfig,
     session: WhatsAppSession,
     msg_id: str,
     address: str = '',
+    contact_phone: str = '',
 ) -> Order | None:
     cart = list(session.cart_json or [])
     if not cart:
@@ -413,6 +430,10 @@ def _finalize_whatsapp_order(
         for entry in cart
     ]
 
+    final_address = (address or '').strip()
+    if contact_phone:
+        final_address = f'{final_address} (Contact: {contact_phone.strip()})'.strip()
+
     customer_name = (session.customer_name or '').strip() or f'WhatsApp ({session.customer_phone})'
     try:
         order = create_order(
@@ -421,7 +442,7 @@ def _finalize_whatsapp_order(
             customer_phone=session.customer_phone,
             items_payload=items_payload,
             order_type=session.order_type or Order.TYPE_DELIVERY,
-            customer_address=address,
+            customer_address=final_address,
             source=Order.SOURCE_WHATSAPP_BOT,
             external_message_id=msg_id or None,
         )
@@ -470,7 +491,8 @@ def _handle_text_with_gemini(
 ) -> bool:
     """
     Uses Google Gemini 2.5 Flash strictly scoped to this restaurant's menu
-    to understand natural language, Roman Urdu, and spelling mistakes directly in chat.
+    to understand natural language, Roman Urdu, spelling mistakes, confirmations,
+    and delivery address + contact number extraction.
     """
     available_items = list(
         MenuItem.objects.filter(
@@ -495,6 +517,7 @@ def _handle_text_with_gemini(
         restaurant_name=config.restaurant.name,
         menu_items=menu_catalog,
         current_state=session.state or WhatsAppSession.STATE_IDLE,
+        has_cart_items=bool(session.cart_json),
     )
 
     intent = ai_result.get('intent', 'fallback')
@@ -575,7 +598,8 @@ def _handle_text_with_gemini(
         body_text = (
             f'*{config.restaurant.name}* — added *{", ".join(added_summary)}* to your cart!\n\n'
             f'🛒 *Your Cart:*\n{summary_lines}\n\n'
-            f'💰 *Total:* PKR {total:,.2f}'
+            f'💰 *Total:* PKR {total:,.2f}\n\n'
+            'Aur kuch add karna hai toh dish ka naam likhein, warna *Checkout / Order* dabayein ya *"bas confirm"* likhein.'
         )
         buttons = [
             ('act_more', 'Add More Items'),
@@ -585,23 +609,12 @@ def _handle_text_with_gemini(
         send_interactive_buttons(config, session.customer_phone, body_text, buttons)
         return True
 
-    # 5. Checkout / Order confirmation trigger
+    # 5. Checkout / Order confirmation trigger (e.g. "nhn bs ye han", "bas confirm", "done")
     if intent == 'confirm_order':
         if not session.cart_json:
             _send_categories_menu(config, session, base_url=base_url, greeting=True)
             return True
-        session.state = WhatsAppSession.STATE_SELECTING_ORDER_TYPE
-        session.save(update_fields=['state', 'updated_at'])
-        send_interactive_buttons(
-            config,
-            session.customer_phone,
-            'How would you like to receive your order?',
-            [
-                ('type_delivery', 'Delivery'),
-                ('type_takeaway', 'Takeaway'),
-                ('type_dine_in', 'Dine-in'),
-            ],
-        )
+        _ask_order_type(config, session)
         return True
 
     # 6. Order Type selection via natural text
@@ -611,15 +624,22 @@ def _handle_text_with_gemini(
             return True
 
         d_type = (ai_result.get('delivery_type') or 'delivery').lower()
+        extracted_addr = (ai_result.get('address') or '').strip()
+        extracted_phone = (ai_result.get('phone') or '').strip()
+
         if d_type in ('pickup', 'takeaway'):
             session.order_type = Order.TYPE_TAKEAWAY
             session.save(update_fields=['order_type', 'updated_at'])
-            _finalize_whatsapp_order(config, session, msg_id, address='')
+            _finalize_whatsapp_order(config, session, msg_id, address='', contact_phone=extracted_phone)
             return True
         elif d_type in ('dine_in', 'dine-in'):
             session.order_type = Order.TYPE_DINE_IN
+            session.save(update_fields=['order_type', 'updated_at'])
+            if extracted_addr:
+                _finalize_whatsapp_order(config, session, msg_id, address=extracted_addr)
+                return True
             session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
-            session.save(update_fields=['order_type', 'state', 'updated_at'])
+            session.save(update_fields=['state', 'updated_at'])
             send_text_message(
                 config,
                 session.customer_phone,
@@ -628,31 +648,49 @@ def _handle_text_with_gemini(
             return True
         else:
             session.order_type = Order.TYPE_DELIVERY
+            session.save(update_fields=['order_type', 'updated_at'])
+            if len(extracted_addr) >= 8:
+                _finalize_whatsapp_order(
+                    config,
+                    session,
+                    msg_id,
+                    address=extracted_addr,
+                    contact_phone=extracted_phone,
+                )
+                return True
             session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
-            session.save(update_fields=['order_type', 'state', 'updated_at'])
+            session.save(update_fields=['state', 'updated_at'])
             send_text_message(
                 config,
                 session.customer_phone,
-                '🛵 Great! Please type your full *Delivery Address* (street, area, landmark):',
+                '🛵 Great! Please type your full *Delivery Address* (house/street/landmark) and *Phone Number*:',
             )
             return True
 
-    # 7. Delivery Address / Table Number
+    # 7. Delivery Address / Table Number (cleaned & corrected by Gemini)
     if intent == 'set_address':
         if not session.cart_json:
             _send_categories_menu(config, session, base_url=base_url, greeting=True)
             return True
 
         clean_addr = (ai_result.get('address') or text).strip()
+        clean_phone = (ai_result.get('phone') or '').strip()
+
         if session.order_type == Order.TYPE_DELIVERY and len(clean_addr) < 8:
             send_text_message(
                 config,
                 session.customer_phone,
-                '📍 Please enter a complete delivery address (house/street/landmark), or send *Cancel* to reset.',
+                '📍 Please enter a complete delivery address (house/street/area/landmark) and contact number, or send *Cancel* to reset.',
             )
             return True
 
-        _finalize_whatsapp_order(config, session, msg_id, address=clean_addr)
+        _finalize_whatsapp_order(
+            config,
+            session,
+            msg_id,
+            address=clean_addr,
+            contact_phone=clean_phone,
+        )
         return True
 
     # 8. Unclear message -> show polite menu-scoped guidance
@@ -732,18 +770,7 @@ def handle_incoming_message(
         if not session.cart_json:
             _send_categories_menu(config, session, base_url=base_url, greeting=True)
             return
-        session.state = WhatsAppSession.STATE_SELECTING_ORDER_TYPE
-        session.save(update_fields=['state', 'updated_at'])
-        send_interactive_buttons(
-            config,
-            session.customer_phone,
-            'How would you like to receive your order?',
-            [
-                ('type_delivery', 'Delivery'),
-                ('type_takeaway', 'Takeaway'),
-                ('type_dine_in', 'Dine-in'),
-            ],
-        )
+        _ask_order_type(config, session)
         return
 
     # 3. Category selection via interactive ID (`cat_<id>`) or numbered fallback
@@ -796,7 +823,7 @@ def handle_incoming_message(
             _add_item_to_cart_and_reply(config, session, items[idx])
             return
 
-    # 5. Order Type selection (`type_delivery`, `type_takeaway`, `type_dine_in` or text)
+    # 5. Order Type selection (`type_delivery`, `type_takeaway`, `type_dine_in` or exact text)
     if reply_id in ('type_delivery', 'type_takeaway', 'type_dine_in') or (
         session.state == WhatsAppSession.STATE_SELECTING_ORDER_TYPE
         and lower_text in ('delivery', 'takeaway', 'dine-in', 'dine in', 'dine_in')
@@ -823,7 +850,7 @@ def handle_incoming_message(
             send_text_message(
                 config,
                 session.customer_phone,
-                '🛵 Great! Please type your full *Delivery Address*:',
+                '🛵 Great! Please type your full *Delivery Address* (house/street/landmark) and *Phone Number*:',
             )
             return
 
@@ -838,7 +865,7 @@ def handle_incoming_message(
             send_text_message(
                 config,
                 session.customer_phone,
-                '📍 Please enter a complete delivery address (house/street/landmark), or send *Menu* to restart.',
+                '📍 Please enter a complete delivery address (house/street/landmark) and phone number, or send *Menu* to restart.',
             )
             return
         _finalize_whatsapp_order(config, session, msg_id, address=text)
