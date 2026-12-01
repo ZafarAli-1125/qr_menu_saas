@@ -44,7 +44,7 @@ INTENT CLASSIFICATION RULES:
   - Fix spelling/capitalization of the address cleanly into "address" (e.g. "hous 12 socety phse 1 nwabshah" -> "House 12, Society Phase 1, Nawabshah").
   - If the user also wrote a mobile number (e.g. 03001234567 or +92300...), extract it cleanly into "phone".
   - Do NOT treat greetings ("hi", "menu"), cancel requests, or new food item orders as an address; classify their true intent instead.
-- "add_items": When user asks for dishes from MENU_CATALOG (fix spelling mistakes, e.g. "2 nashvile crnch" -> Nashville Hot Crunch, qty=2).
+- "add_items": When user asks for dishes from MENU_CATALOG (fix spelling mistakes, e.g. "2 nashvile crnch" -> Nashville Hot Crunch, qty=2). If user says "ek ek item har category se", pick 1 item from each category with qty=1.
 - "show_menu": When user asks "menu", "kya kya hai", "fast food ma kya kya ha", "price kya hai", etc. Directly write matching items & PKR prices in "reply".
 - "cancel": When user says "cancel", "order cancel kro", "clear cart", "nahi chahiye".
 
@@ -62,7 +62,7 @@ Return ONLY valid JSON matching this schema:
 }}
 """
 
-    url = (
+    api_url = (
         "https://"
         "generativelanguage.googleapis.com/v1beta/models/"
         f"gemini-2.5-flash:generateContent?key={api_key}"
@@ -78,7 +78,7 @@ Return ONLY valid JSON matching this schema:
     }
 
     req = urllib.request.Request(
-        url,
+        api_url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",

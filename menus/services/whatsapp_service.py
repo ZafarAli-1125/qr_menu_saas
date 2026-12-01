@@ -20,6 +20,20 @@ logger = logging.getLogger(__name__)
 
 RESET_TRIGGERS = {'hi', 'hello', 'hey', 'menu', 'start', '0', 'order', 'salam', 'assalam'}
 
+# Safe model constant lookups (never crash on AttributeError)
+STATE_IDLE = getattr(WhatsAppSession, 'STATE_IDLE', 'idle')
+STATE_SELECTING_CATEGORY = getattr(WhatsAppSession, 'STATE_SELECTING_CATEGORY', 'selecting_category')
+STATE_SELECTING_ITEM = getattr(WhatsAppSession, 'STATE_SELECTING_ITEM', 'selecting_item')
+STATE_CART_REVIEW = getattr(WhatsAppSession, 'STATE_CART_REVIEW', 'cart_review')
+STATE_SELECTING_ORDER_TYPE = getattr(WhatsAppSession, 'STATE_SELECTING_ORDER_TYPE', 'selecting_order_type')
+STATE_AWAITING_ADDRESS = getattr(WhatsAppSession, 'STATE_AWAITING_ADDRESS', 'awaiting_address')
+
+STATUS_AVAILABLE = getattr(MenuItem, 'STATUS_AVAILABLE', 'available')
+TYPE_DELIVERY = getattr(Order, 'TYPE_DELIVERY', 'delivery')
+TYPE_TAKEAWAY = getattr(Order, 'TYPE_TAKEAWAY', 'takeaway')
+TYPE_DINE_IN = getattr(Order, 'TYPE_DINE_IN', 'dine_in')
+SOURCE_WHATSAPP_BOT = getattr(Order, 'SOURCE_WHATSAPP_BOT', 'whatsapp_bot')
+
 
 def _config_for_restaurant_greeting(
     text: str,
@@ -57,17 +71,17 @@ def _post_graph_api(config: WhatsAppConfig, payload: dict) -> dict:
         logger.warning(f'[WhatsApp API] Skipped send: {msg}')
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': msg}
 
-    raw_ver = (config.api_version or 'v25.0').strip().lstrip('[').split(']')[0]
+    raw_ver = str(getattr(config, 'api_version', '') or 'v25.0').strip().lstrip('[').split(']')[0]
     api_version = raw_ver if (raw_ver.startswith('v') and len(raw_ver) <= 10) else 'v25.0'
     phone_id = str(config.phone_number_id).strip()
-    url = 'https://' + f'[graph.facebook.com/](https://graph.facebook.com/){api_version}/{phone_id}/messages'
+    graph_url = 'https://' + f'[graph.facebook.com/](https://graph.facebook.com/){api_version}/{phone_id}/messages'
 
     body = json.dumps(payload).encode('utf-8')
     headers = {
         'Authorization': f'Bearer {config.access_token.strip()}',
         'Content-Type': 'application/json',
     }
-    req = urllib.request.Request(url, data=body, headers=headers, method='POST')
+    req = urllib.request.Request(graph_url, data=body, headers=headers, method='POST')
 
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
@@ -108,6 +122,36 @@ def send_text_message(config: WhatsAppConfig, to_phone: str, body_text: str) -> 
         },
     }
     return _post_graph_api(config, payload)
+
+
+def send_whatsapp_test_message(
+    config: WhatsAppConfig,
+    to_phone: str = '',
+    custom_text: str = '',
+) -> dict:
+    """
+    Sends a verification test message from /dashboard/whatsapp/test/
+    to confirm Meta Cloud API credentials and outbound delivery.
+    Accepts 1, 2, or 3 arguments safely.
+    """
+    target_phone = (
+        str(to_phone or '').strip()
+        or str(getattr(config, 'test_phone_number', '') or '').strip()
+        or str(getattr(getattr(config, 'restaurant', None), 'phone', '') or '').strip()
+    )
+    if not target_phone:
+        return {
+            'ok': False,
+            'status_code': 0,
+            'data': {},
+            'error': 'No recipient phone number provided for test message.',
+        }
+    restaurant_name = config.restaurant.name if config and getattr(config, 'restaurant', None) else 'MenuFlow'
+    body_text = (custom_text or '').strip() or (
+        f'✅ *{restaurant_name}* — WhatsApp Cloud API connection test successful! '
+        'Reply *Menu* anytime to browse our dishes and place an order.'
+    )
+    return send_text_message(config, target_phone, body_text)
 
 
 def send_interactive_buttons(config: WhatsAppConfig, to_phone: str, body_text: str, buttons: list) -> dict:
@@ -215,7 +259,7 @@ def _get_active_categories_with_items(restaurant):
         .annotate(
             avail_count=Count(
                 'items',
-                filter=Q(items__availability_status=MenuItem.STATUS_AVAILABLE),
+                filter=Q(items__availability_status=STATUS_AVAILABLE),
             )
         )
         .filter(avail_count__gt=0)
@@ -242,7 +286,7 @@ def _build_full_chat_menu(restaurant) -> str:
     items = list(
         MenuItem.objects.filter(
             restaurant=restaurant,
-            availability_status=MenuItem.STATUS_AVAILABLE,
+            availability_status=STATUS_AVAILABLE,
         )
         .select_related('category')
         .order_by('category__display_order', 'display_order', 'name')
@@ -279,7 +323,7 @@ def _send_categories_menu(config: WhatsAppConfig, session: WhatsAppSession, base
 
     full_menu_text = _build_full_chat_menu(restaurant)
     if greeting:
-        welcome = (config.welcome_message or '').strip()
+        welcome = (getattr(config, 'welcome_message', '') or '').strip()
         header = f'*{restaurant.name}* — {welcome}\n\n' if welcome else ''
         body_text = f'{header}{full_menu_text}'
     else:
@@ -295,7 +339,7 @@ def _send_categories_menu(config: WhatsAppConfig, session: WhatsAppSession, base
     ]
     sections = [{'title': 'Menu Categories', 'rows': rows}]
 
-    session.state = WhatsAppSession.STATE_SELECTING_CATEGORY
+    session.state = STATE_SELECTING_CATEGORY
     session.selected_category_id = None
     session.save(update_fields=['state', 'selected_category_id', 'updated_at'])
 
@@ -307,7 +351,7 @@ def _send_category_items(config: WhatsAppConfig, session: WhatsAppSession, categ
         MenuItem.objects.filter(
             restaurant=config.restaurant,
             category=category,
-            availability_status=MenuItem.STATUS_AVAILABLE,
+            availability_status=STATUS_AVAILABLE,
         ).order_by('display_order', 'name')
     )
     if not items:
@@ -336,7 +380,7 @@ def _send_category_items(config: WhatsAppConfig, session: WhatsAppSession, categ
         'Tap any dish below to add 1 to your cart.'
     )
 
-    session.state = WhatsAppSession.STATE_SELECTING_ITEM
+    session.state = STATE_SELECTING_ITEM
     session.selected_category_id = category.id
     session.save(update_fields=['state', 'selected_category_id', 'updated_at'])
 
@@ -377,7 +421,7 @@ def _add_item_to_cart_and_reply(
         })
 
     session.cart_json = cart
-    session.state = WhatsAppSession.STATE_CART_REVIEW
+    session.state = STATE_CART_REVIEW
     session.save(update_fields=['cart_json', 'state', 'updated_at'])
 
     if send_reply:
@@ -397,7 +441,7 @@ def _add_item_to_cart_and_reply(
 
 
 def _ask_order_type(config: WhatsAppConfig, session: WhatsAppSession):
-    session.state = WhatsAppSession.STATE_SELECTING_ORDER_TYPE
+    session.state = STATE_SELECTING_ORDER_TYPE
     session.save(update_fields=['state', 'updated_at'])
     send_interactive_buttons(
         config,
@@ -444,14 +488,14 @@ def _finalize_whatsapp_order(
             customer_name=customer_name,
             customer_phone=session.customer_phone,
             items_payload=items_payload,
-            order_type=session.order_type or Order.TYPE_DELIVERY,
+            order_type=session.order_type or TYPE_DELIVERY,
             customer_address=final_address,
-            source=Order.SOURCE_WHATSAPP_BOT,
+            source=SOURCE_WHATSAPP_BOT,
             external_message_id=msg_id or None,
         )
     except ValueError:
         session.cart_json = []
-        session.state = WhatsAppSession.STATE_IDLE
+        session.state = STATE_IDLE
         session.selected_category_id = None
         session.save(update_fields=['cart_json', 'state', 'selected_category_id', 'updated_at'])
         send_text_message(
@@ -463,7 +507,7 @@ def _finalize_whatsapp_order(
         return None
 
     session.cart_json = []
-    session.state = WhatsAppSession.STATE_IDLE
+    session.state = STATE_IDLE
     session.selected_category_id = None
     session.save(update_fields=['cart_json', 'state', 'selected_category_id', 'updated_at'])
 
@@ -500,7 +544,7 @@ def _handle_text_with_gemini(
     available_items = list(
         MenuItem.objects.filter(
             restaurant=config.restaurant,
-            availability_status=MenuItem.STATUS_AVAILABLE,
+            availability_status=STATUS_AVAILABLE,
         )
         .select_related('category')
         .order_by('category__display_order', 'name')
@@ -519,7 +563,7 @@ def _handle_text_with_gemini(
         user_text=text,
         restaurant_name=config.restaurant.name,
         menu_items=menu_catalog,
-        current_state=session.state or WhatsAppSession.STATE_IDLE,
+        current_state=session.state or STATE_IDLE,
         has_cart_items=bool(session.cart_json),
     )
 
@@ -532,7 +576,7 @@ def _handle_text_with_gemini(
     # 1. Cancel / Clear Cart
     if intent == 'cancel':
         session.cart_json = []
-        session.state = WhatsAppSession.STATE_IDLE
+        session.state = STATE_IDLE
         session.selected_category_id = None
         session.save(update_fields=['cart_json', 'state', 'selected_category_id', 'updated_at'])
         send_text_message(
@@ -555,7 +599,7 @@ def _handle_text_with_gemini(
 
     # 3. Menu / Category inquiry -> reply directly inside chat (NO web link)
     if intent == 'show_menu':
-        session.state = WhatsAppSession.STATE_SELECTING_CATEGORY
+        session.state = STATE_SELECTING_CATEGORY
         session.save(update_fields=['state', 'updated_at'])
         menu_reply = ai_reply or _build_full_chat_menu(config.restaurant)
         send_text_message(config, session.customer_phone, menu_reply)
@@ -580,7 +624,7 @@ def _handle_text_with_gemini(
             item = MenuItem.objects.filter(
                 pk=item_id,
                 restaurant=config.restaurant,
-                availability_status=MenuItem.STATUS_AVAILABLE,
+                availability_status=STATUS_AVAILABLE,
             ).first()
             if not item:
                 continue
@@ -631,17 +675,17 @@ def _handle_text_with_gemini(
         extracted_phone = (ai_result.get('phone') or '').strip()
 
         if d_type in ('pickup', 'takeaway'):
-            session.order_type = Order.TYPE_TAKEAWAY
+            session.order_type = TYPE_TAKEAWAY
             session.save(update_fields=['order_type', 'updated_at'])
             _finalize_whatsapp_order(config, session, msg_id, address='', contact_phone=extracted_phone)
             return True
         elif d_type in ('dine_in', 'dine-in'):
-            session.order_type = Order.TYPE_DINE_IN
+            session.order_type = TYPE_DINE_IN
             session.save(update_fields=['order_type', 'updated_at'])
             if extracted_addr:
                 _finalize_whatsapp_order(config, session, msg_id, address=extracted_addr)
                 return True
-            session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
+            session.state = STATE_AWAITING_ADDRESS
             session.save(update_fields=['state', 'updated_at'])
             send_text_message(
                 config,
@@ -650,7 +694,7 @@ def _handle_text_with_gemini(
             )
             return True
         else:
-            session.order_type = Order.TYPE_DELIVERY
+            session.order_type = TYPE_DELIVERY
             session.save(update_fields=['order_type', 'updated_at'])
             if len(extracted_addr) >= 8:
                 _finalize_whatsapp_order(
@@ -661,7 +705,7 @@ def _handle_text_with_gemini(
                     contact_phone=extracted_phone,
                 )
                 return True
-            session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
+            session.state = STATE_AWAITING_ADDRESS
             session.save(update_fields=['state', 'updated_at'])
             send_text_message(
                 config,
@@ -679,7 +723,7 @@ def _handle_text_with_gemini(
         clean_addr = (ai_result.get('address') or text).strip()
         clean_phone = (ai_result.get('phone') or '').strip()
 
-        if session.order_type == Order.TYPE_DELIVERY and len(clean_addr) < 8:
+        if session.order_type == TYPE_DELIVERY and len(clean_addr) < 8:
             send_text_message(
                 config,
                 session.customer_phone,
@@ -707,10 +751,10 @@ def _handle_text_with_gemini(
 def handle_incoming_message(
     config: WhatsAppConfig,
     sender_phone: str,
-    sender_name: str,
-    msg_id: str,
-    msg_type: str,
-    msg_payload: str,
+    sender_name: str = '',
+    msg_id: str = '',
+    msg_type: str = 'text',
+    msg_payload: str = '',
     base_url: str = '',
 ):
     """
@@ -758,7 +802,7 @@ def handle_incoming_message(
 
     if reply_id == 'act_clear':
         session.cart_json = []
-        session.state = WhatsAppSession.STATE_IDLE
+        session.state = STATE_IDLE
         session.selected_category_id = None
         session.save(update_fields=['cart_json', 'state', 'selected_category_id', 'updated_at'])
         send_text_message(
@@ -787,7 +831,7 @@ def handle_incoming_message(
             _send_categories_menu(config, session, base_url=base_url, greeting=False)
             return
 
-    if session.state == WhatsAppSession.STATE_SELECTING_CATEGORY and text.isdigit():
+    if session.state == STATE_SELECTING_CATEGORY and text.isdigit():
         categories = _get_active_categories_with_items(config.restaurant)
         idx = int(text) - 1
         if 0 <= idx < len(categories):
@@ -801,7 +845,7 @@ def handle_incoming_message(
             item = MenuItem.objects.get(
                 pk=item_id,
                 restaurant=config.restaurant,
-                availability_status=MenuItem.STATUS_AVAILABLE,
+                availability_status=STATUS_AVAILABLE,
             )
             _add_item_to_cart_and_reply(config, session, item)
             return
@@ -813,12 +857,12 @@ def handle_incoming_message(
             )
             return
 
-    if session.state == WhatsAppSession.STATE_SELECTING_ITEM and text.isdigit() and session.selected_category_id:
+    if session.state == STATE_SELECTING_ITEM and text.isdigit() and session.selected_category_id:
         items = list(
             MenuItem.objects.filter(
                 restaurant=config.restaurant,
                 category_id=session.selected_category_id,
-                availability_status=MenuItem.STATUS_AVAILABLE,
+                availability_status=STATUS_AVAILABLE,
             ).order_by('display_order', 'name')
         )
         idx = int(text) - 1
@@ -828,17 +872,17 @@ def handle_incoming_message(
 
     # 5. Order Type selection (`type_delivery`, `type_takeaway`, `type_dine_in` or exact text)
     if reply_id in ('type_delivery', 'type_takeaway', 'type_dine_in') or (
-        session.state == WhatsAppSession.STATE_SELECTING_ORDER_TYPE
+        session.state == STATE_SELECTING_ORDER_TYPE
         and lower_text in ('delivery', 'takeaway', 'dine-in', 'dine in', 'dine_in')
     ):
         if reply_id == 'type_takeaway' or lower_text == 'takeaway':
-            session.order_type = Order.TYPE_TAKEAWAY
+            session.order_type = TYPE_TAKEAWAY
             session.save(update_fields=['order_type', 'updated_at'])
             _finalize_whatsapp_order(config, session, msg_id, address='')
             return
         elif reply_id == 'type_dine_in' or lower_text in ('dine-in', 'dine in', 'dine_in'):
-            session.order_type = Order.TYPE_DINE_IN
-            session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
+            session.order_type = TYPE_DINE_IN
+            session.state = STATE_AWAITING_ADDRESS
             session.save(update_fields=['order_type', 'state', 'updated_at'])
             send_text_message(
                 config,
@@ -847,8 +891,8 @@ def handle_incoming_message(
             )
             return
         else:
-            session.order_type = Order.TYPE_DELIVERY
-            session.state = WhatsAppSession.STATE_AWAITING_ADDRESS
+            session.order_type = TYPE_DELIVERY
+            session.state = STATE_AWAITING_ADDRESS
             session.save(update_fields=['order_type', 'state', 'updated_at'])
             send_text_message(
                 config,
@@ -863,8 +907,8 @@ def handle_incoming_message(
             return
 
     # 7. Fallback Awaiting Address / Table Number (if Gemini API is unavailable/fallback)
-    if session.state == WhatsAppSession.STATE_AWAITING_ADDRESS and text:
-        if session.order_type == Order.TYPE_DELIVERY and len(text) < 8:
+    if session.state == STATE_AWAITING_ADDRESS and text:
+        if session.order_type == TYPE_DELIVERY and len(text) < 8:
             send_text_message(
                 config,
                 session.customer_phone,
@@ -884,19 +928,19 @@ def send_order_status_notification(config: WhatsAppConfig, order: Order) -> dict
     update the order status in /dashboard/orders/.
     """
     status_messages = {
-        Order.STATUS_CONFIRMED: (
+        getattr(Order, 'STATUS_CONFIRMED', 'confirmed'): (
             f'✅ Good news {order.customer_name}! Your order *#{order.order_code}* at '
             f'*{order.restaurant.name}* (PKR {order.total_amount:,.2f}) has been *Confirmed*!'
         ),
-        Order.STATUS_PREPARING: (
+        getattr(Order, 'STATUS_PREPARING', 'preparing'): (
             f'👨‍🍳 Your order *#{order.order_code}* at *{order.restaurant.name}* '
             f'is now *being prepared* in the kitchen!'
         ),
-        Order.STATUS_COMPLETED: (
+        getattr(Order, 'STATUS_COMPLETED', 'completed'): (
             f'🎉 Your order *#{order.order_code}* from *{order.restaurant.name}* is *Completed*! '
             f'Thank you for dining with us.'
         ),
-        Order.STATUS_CANCELLED: (
+        getattr(Order, 'STATUS_CANCELLED', 'cancelled'): (
             f'❌ Sorry {order.customer_name}, your order *#{order.order_code}* at '
             f'*{order.restaurant.name}* was *Cancelled*. Reply here if you need assistance.'
         ),
