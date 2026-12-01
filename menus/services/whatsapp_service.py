@@ -7,6 +7,7 @@ Uses stdlib urllib.request so zero extra HTTP dependencies are required.
 from decimal import Decimal
 import json
 import logging
+import re
 import urllib.error
 import urllib.request
 
@@ -64,17 +65,21 @@ def _recipient_id(raw_recipient: str) -> str:
 def _post_graph_api(config: WhatsAppConfig, payload: dict) -> dict:
     """
     Executes an outbound HTTP POST to Meta Graph API messages endpoint.
-    Sanitizes api_version so malformed DB values never break urllib.
+    Sanitizes api_version and phone_id so brackets never trigger Invalid IPv6 URL.
     """
     if not config or not config.phone_number_id or not config.access_token:
         msg = 'Missing WhatsApp Phone Number ID or Access Token.'
         logger.warning(f'[WhatsApp API] Skipped send: {msg}')
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': msg}
 
-    raw_ver = str(getattr(config, 'api_version', '') or 'v25.0').strip().lstrip('[').split(']')[0]
+    raw_ver = re.sub(r'[\[\]]', '', str(getattr(config, 'api_version', '') or 'v25.0').strip())
     api_version = raw_ver if (raw_ver.startswith('v') and len(raw_ver) <= 10) else 'v25.0'
-    phone_id = str(config.phone_number_id).strip()
-    graph_url = 'https://' + f'[graph.facebook.com/](https://graph.facebook.com/){api_version}/{phone_id}/messages'
+
+    phone_id = re.sub(r'[^0-9]', '', str(config.phone_number_id or ''))
+    if not phone_id:
+        return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'Invalid WhatsApp Phone Number ID.'}
+
+    graph_url = 'https://' + 'graph.facebook.com' + f'/{api_version}/{phone_id}/messages'
 
     body = json.dumps(payload).encode('utf-8')
     headers = {
