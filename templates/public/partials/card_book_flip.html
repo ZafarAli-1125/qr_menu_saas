@@ -776,14 +776,28 @@
     });
 
     // ═══ BUTTON & KEYBOARD CONTROLS ═══
-    document.querySelector('[data-prev]')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      animateFlipTo(currentIndex - 1);
+    document.querySelectorAll('[data-prev]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        animateFlipTo(currentIndex - 1);
+      });
     });
 
-    document.querySelector('[data-next]')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      animateFlipTo(currentIndex + 1);
+    document.querySelectorAll('[data-next]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        animateFlipTo(currentIndex + 1);
+      });
+    });
+
+    document.querySelectorAll('[data-goto-page]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const target = parseInt(btn.getAttribute('data-goto-page'), 10);
+        if (!Number.isNaN(target)) {
+          animateFlipTo(target);
+        }
+      });
     });
 
     window.addEventListener('keydown', (e) => {

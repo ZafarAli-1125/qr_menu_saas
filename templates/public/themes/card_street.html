@@ -81,10 +81,10 @@
         <div class="menu-page street-page absolute inset-0 w-full h-full overflow-hidden {% if not forloop.first %}hidden{% endif %}" data-page="{{ forloop.counter0 }}">
 
           <!-- Front Face -->
-          <div class="page-front street-surface absolute inset-0 w-full h-full flex flex-col justify-start items-stretch gap-1.5 px-3 py-1.5 overflow-y-auto no-scrollbar">
+          <div class="page-front street-surface absolute inset-0 w-full h-full flex flex-col justify-start items-stretch gap-2.5 px-3 py-2 overflow-y-auto no-scrollbar">
             {% for block in page %}
               <!-- Category row: left = text+prices, right = image -->
-              <article class="grid grid-cols-[1fr_76px] sm:grid-cols-[1fr_86px] items-center gap-2 rounded-xl bg-white/85 border border-[#991B1B]/12 px-2.5 py-1.5 shadow-[0_1px_6px_rgba(153,27,27,0.05)]">
+              <article class="grid grid-cols-[1fr_76px] sm:grid-cols-[1fr_86px] items-center gap-2 rounded-xl bg-white/85 border border-[#991B1B]/12 px-3 py-2 shadow-[0_1px_6px_rgba(153,27,27,0.05)]">
 
                 <!-- Left column: heading + item rows -->
                 <div class="min-w-0">
@@ -143,6 +143,39 @@
         </div>
       {% endfor %}
     </section>
+
+    <!-- ═══ COMPACT INTERACTIVE ACTION STRIP ═══ -->
+    <div class="px-3 py-1.5 bg-[#fff6f3] border-t border-[#991B1B]/12 flex items-center justify-between gap-2 shrink-0 text-[10px] sm:text-[11px]">
+      <div class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+        {% if pages|length > 1 %}
+          {% for p in pages %}
+            <button type="button" data-goto-page="{{ forloop.counter0 }}"
+                    class="px-2 py-0.5 rounded-full font-bold border border-[#991B1B]/25 text-[#991B1B] bg-white/90 hover:bg-[#991B1B] hover:text-white active:scale-95 transition-all shrink-0">
+              P{{ forloop.counter }}
+            </button>
+          {% endfor %}
+        {% else %}
+          <span class="inline-flex items-center gap-1 text-[#991B1B]/80 font-semibold">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#991B1B]"></span>
+            <span>Fresh Street Kitchen</span>
+          </span>
+        {% endif %}
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        {% if restaurant.contact_number %}
+          <a href="tel:{{ restaurant.contact_number }}"
+             class="px-2.5 py-0.5 rounded-full bg-[#991B1B] text-white font-bold hover:brightness-110 active:scale-95 transition-all">
+            Call to Order
+          </a>
+        {% endif %}
+        {% if pages|length > 1 %}
+          <button type="button" data-next
+                  class="px-2.5 py-0.5 rounded-full border border-[#991B1B] text-[#991B1B] font-bold hover:bg-[#991B1B] hover:text-white active:scale-95 transition-all">
+            Next &rarr;
+          </button>
+        {% endif %}
+      </div>
+    </div>
 
     <!-- ═══ FOOTER STRIP ═══ -->
     <footer class="px-3 py-1.5 border-t border-[#991B1B]/15 flex items-center justify-between shrink-0 bg-[#fffaf8] text-[10px] sm:text-[11px]">
