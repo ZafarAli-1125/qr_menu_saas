@@ -13,16 +13,29 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     }
     .bistro-frame {
-      background-color: #141414;
+      background-color: #16171a;
       background-image:
+        radial-gradient(circle at 50% 0%, rgba(255, 122, 0, 0.12) 0%, transparent 52%),
+        radial-gradient(circle at 85% 85%, rgba(255, 122, 0, 0.06) 0%, transparent 45%),
         repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0px, rgba(255, 255, 255, 0.02) 1px, transparent 1px, transparent 3px),
         repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.008) 0px, rgba(255, 255, 255, 0.008) 1px, transparent 1px, transparent 6px),
-        radial-gradient(ellipse at 50% 20%, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.6) 80%);
+        linear-gradient(180deg, #18191d 0%, #131417 65%, #101114 100%);
+    }
+    .menu-item-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .menu-item-leader {
+      flex: 1 1 auto;
+      min-width: 12px;
+      border-bottom: 1.5px dotted rgba(255, 122, 0, 0.36);
+      transform: translateY(-2px);
     }
   </style>
 </head>
 <body class="h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-[#0d0d0d] p-1.5 sm:p-3 m-0 font-sans">
-  <main class="bistro-frame w-full max-w-[400px] h-full max-h-[780px] rounded-xl shadow-2xl overflow-hidden flex flex-col bg-[#141414] text-white relative">
+  <main class="bistro-frame w-full max-w-[400px] h-full max-h-[780px] rounded-xl shadow-2xl border border-[#FF7A00]/20 overflow-hidden flex flex-col bg-[#16171a] text-white relative">
 
     <!-- ═══ BOLD CENTERED HEADER (DYNAMIC RESTAURANT BRANDING) ═══ -->
     <header class="px-3 pt-2.5 pb-1.5 text-center shrink-0 relative overflow-hidden border-b border-white/5">
@@ -61,11 +74,11 @@
         <div class="menu-page bistro-page absolute inset-0 w-full h-full overflow-hidden {% if not forloop.first %}hidden{% endif %}" data-page="{{ forloop.counter0 }}">
 
           <!-- Front Face -->
-          <div class="page-front bistro-frame bg-[#141414] absolute inset-0 w-full h-full flex flex-col justify-evenly py-1 overflow-y-auto no-scrollbar">
+          <div class="page-front bistro-frame bg-[#16171a] absolute inset-0 w-full h-full flex flex-col justify-start items-stretch gap-3 py-2.5 overflow-y-auto no-scrollbar">
             {% for block in page %}
               {% if forloop.counter|divisibleby:2 %}
                 <!-- ═══ EVEN CATEGORY (2nd, 4th — Image Flush Left, Text Right) ═══ -->
-                <article class="flex items-center justify-between pl-0 pr-3 sm:pr-4 gap-2.5">
+                <article class="flex items-center justify-between pl-0 pr-3 sm:pr-4 gap-2.5 py-2 bg-white/[0.035] border-y border-[#FF7A00]/18">
                   <!-- Left Side (Flush Orange Half-Pill + Circular Photo) -->
                   <div class="shrink-0 flex items-center justify-end bg-[#FF7A00] rounded-r-full py-1.5 pr-1.5 pl-2.5 shadow-md">
                     {% if block.display_image %}
@@ -80,14 +93,15 @@
 
                   <!-- Right Side (Text List) -->
                   <div class="flex-1 min-w-0">
-                    <span class="inline-block bg-[#FF7A00] text-black font-black text-[10.5px] sm:text-xs uppercase tracking-wide px-2.5 py-0.5 rounded-md mb-1 shadow-sm">
+                    <span class="inline-block bg-[#FF7A00] text-black font-black text-[10.5px] sm:text-xs uppercase tracking-wide px-2.5 py-0.5 rounded-md mb-1.5 shadow-sm">
                       {{ block.display_name }}
                     </span>
                     <div class="space-y-0.5">
                       {% for item in block.items %}
-                        <div class="flex justify-between items-baseline gap-1.5 text-[10.5px] sm:text-xs text-white/95 leading-snug">
-                          <span class="font-normal truncate">{{ item.name }}</span>
-                          <span class="italic font-medium text-white whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
+                        <div class="menu-item-row text-[10.5px] sm:text-xs text-white/95 leading-snug">
+                          <span class="font-normal truncate min-w-0">{{ item.name }}</span>
+                          <span class="menu-item-leader" aria-hidden="true"></span>
+                          <span class="italic font-semibold text-[#FFB366] whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
                         </div>
                       {% endfor %}
                     </div>
@@ -96,17 +110,18 @@
 
               {% else %}
                 <!-- ═══ ODD CATEGORY (1st, 3rd — Image Flush Right, Text Left) ═══ -->
-                <article class="flex items-center justify-between pl-3 sm:pl-4 pr-0 gap-2.5">
+                <article class="flex items-center justify-between pl-3 sm:pl-4 pr-0 gap-2.5 py-2 bg-white/[0.035] border-y border-[#FF7A00]/18">
                   <!-- Left Side (Text List) -->
                   <div class="flex-1 min-w-0">
-                    <span class="inline-block bg-[#FF7A00] text-black font-black text-[10.5px] sm:text-xs uppercase tracking-wide px-2.5 py-0.5 rounded-md mb-1 shadow-sm">
+                    <span class="inline-block bg-[#FF7A00] text-black font-black text-[10.5px] sm:text-xs uppercase tracking-wide px-2.5 py-0.5 rounded-md mb-1.5 shadow-sm">
                       {{ block.display_name }}
                     </span>
                     <div class="space-y-0.5">
                       {% for item in block.items %}
-                        <div class="flex justify-between items-baseline gap-1.5 text-[10.5px] sm:text-xs text-white/95 leading-snug">
-                          <span class="font-normal truncate">{{ item.name }}</span>
-                          <span class="italic font-medium text-white whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
+                        <div class="menu-item-row text-[10.5px] sm:text-xs text-white/95 leading-snug">
+                          <span class="font-normal truncate min-w-0">{{ item.name }}</span>
+                          <span class="menu-item-leader" aria-hidden="true"></span>
+                          <span class="italic font-semibold text-[#FFB366] whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
                         </div>
                       {% endfor %}
                     </div>

@@ -8,10 +8,28 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { margin:0; background:#1c1c1e; font-family:'Helvetica Neue',Arial,sans-serif; }
+    .street-surface {
+      background-color: #fffdf9;
+      background-image:
+        radial-gradient(circle at 85% 15%, rgba(153, 27, 27, 0.05) 0%, transparent 45%),
+        radial-gradient(circle at 12% 88%, rgba(153, 27, 27, 0.04) 0%, transparent 50%),
+        linear-gradient(180deg, #fffdf9 0%, #fff7f4 60%, #fdf1ee 100%);
+    }
+    .menu-item-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .menu-item-leader {
+      flex: 1 1 auto;
+      min-width: 12px;
+      border-bottom: 1.5px dotted rgba(153, 27, 27, 0.30);
+      transform: translateY(-2px);
+    }
   </style>
 </head>
 <body class="h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-[#f3f4f6] p-1.5 sm:p-3 m-0 font-sans">
-  <main class="bg-white w-full max-w-[400px] h-full max-h-[780px] rounded-xl shadow-xl overflow-hidden flex flex-col relative">
+  <main class="street-surface w-full max-w-[400px] h-full max-h-[780px] rounded-xl shadow-xl border border-[#991B1B]/15 overflow-hidden flex flex-col relative">
 
     <!-- ═══ TOP HEADER WITH BLURRED BANNER + DOUBLE WAVE DIVIDER ═══ -->
     <header class="relative h-24 sm:h-26 bg-black overflow-hidden shrink-0">
@@ -42,41 +60,43 @@
         </h1>
       </div>
 
-      <!-- Double wave SVG divider (back crimson + front white) -->
+      <!-- Double wave SVG divider (back crimson + front warm paper) -->
       <svg class="absolute bottom-0 left-0 w-full" viewBox="0 0 430 28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
         <!-- Back wave: deep crimson -->
         <path d="M0,10 C72,28 148,0 215,14 C282,28 358,4 430,16 L430,28 L0,28 Z" fill="#8B0000"/>
-        <!-- Front wave: pure white blending into body -->
-        <path d="M0,16 C72,34 148,8 215,20 C282,32 358,10 430,22 L430,28 L0,28 Z" fill="#FFFFFF"/>
+        <!-- Front wave: warm paper blending into body -->
+        <path d="M0,16 C72,34 148,8 215,20 C282,32 358,10 430,22 L430,28 L0,28 Z" fill="#fffdf9"/>
       </svg>
     </header>
 
     <!-- ═══ FOOD MENU LABEL ═══ -->
-    <div class="text-[#991B1B] font-extrabold text-xs uppercase tracking-wide px-3.5 pt-1 shrink-0">
-      Food Menu
+    <div class="flex items-center justify-between px-3.5 pt-1.5 pb-1 border-b border-[#991B1B]/12 shrink-0">
+      <span class="text-[#991B1B] font-extrabold text-xs uppercase tracking-wider">Food Menu</span>
+      <span class="h-[2px] w-12 rounded-full bg-gradient-to-r from-[#991B1B]/60 to-transparent"></span>
     </div>
 
-    <!-- ═══ MENU PAGES (4 categories per page, vertical stacked rows) ═══ -->
+    <!-- ═══ MENU PAGES (Top-down stacked category blocks) ═══ -->
     <section id="menu-pages" class="relative flex-1 overflow-hidden">
       {% for page in pages %}
         <div class="menu-page street-page absolute inset-0 w-full h-full overflow-hidden {% if not forloop.first %}hidden{% endif %}" data-page="{{ forloop.counter0 }}">
 
           <!-- Front Face -->
-          <div class="page-front bg-white absolute inset-0 w-full h-full flex flex-col justify-evenly px-3.5 py-1 overflow-y-auto no-scrollbar">
+          <div class="page-front street-surface absolute inset-0 w-full h-full flex flex-col justify-start items-stretch gap-2.5 px-3.5 py-2.5 overflow-y-auto no-scrollbar">
             {% for block in page %}
               <!-- Category row: left = text+prices, right = image -->
-              <article class="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_92px] items-center gap-2 py-1 border-b border-neutral-100 last:border-b-0">
+              <article class="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_92px] items-center gap-2.5 rounded-xl bg-white/85 border border-[#991B1B]/12 px-2.5 py-2 shadow-[0_2px_8px_rgba(153,27,27,0.05)]">
 
                 <!-- Left column: heading + item rows -->
                 <div class="min-w-0">
-                  <h2 class="text-[#991B1B] font-extrabold text-[11px] sm:text-xs uppercase tracking-wide mb-0.5 truncate">
+                  <h2 class="text-[#991B1B] font-extrabold text-[11px] sm:text-xs uppercase tracking-wide pb-1 mb-1 border-b border-[#991B1B]/15 truncate">
                     {{ block.display_name }}
                   </h2>
-                  <div>
+                  <div class="space-y-0.5">
                     {% for item in block.items %}
-                      <div class="flex justify-between items-baseline gap-1.5 text-[10.5px] sm:text-xs leading-snug py-0.5">
-                        <span class="text-neutral-800 font-medium truncate">{{ item.name }}</span>
-                        <span class="text-neutral-900 font-bold whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
+                      <div class="menu-item-row text-[10.5px] sm:text-xs leading-snug py-0.5">
+                        <span class="text-neutral-800 font-medium truncate min-w-0">{{ item.name }}</span>
+                        <span class="menu-item-leader" aria-hidden="true"></span>
+                        <span class="text-[#991B1B] font-bold whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
                       </div>
                     {% endfor %}
                   </div>
@@ -125,7 +145,7 @@
     </section>
 
     <!-- ═══ FOOTER STRIP ═══ -->
-    <footer class="px-3 py-1.5 border-t border-neutral-100 flex items-center justify-between shrink-0 bg-white text-[10px] sm:text-[11px]">
+    <footer class="px-3 py-1.5 border-t border-[#991B1B]/15 flex items-center justify-between shrink-0 bg-[#fffaf8] text-[10px] sm:text-[11px]">
 
       <!-- Left: phone number with crimson icon -->
       {% if restaurant.contact_number %}
