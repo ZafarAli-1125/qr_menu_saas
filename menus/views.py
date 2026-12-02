@@ -1338,6 +1338,7 @@ def whatsapp_webhook(request):
                             msg_type=msg_type,
                             msg_payload=msg_payload,
                             base_url=base_url,
+                            incoming_timestamp=msg.get('timestamp'),
                         )
                 except Exception as exc:
                     if msg_id:

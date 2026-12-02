@@ -1,5 +1,6 @@
 """Django settings for the MenuFlow project."""
 
+import importlib.util
 import os
 from pathlib import Path
 
@@ -103,9 +104,13 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
 
-    # Cloudinary media storage
-    "cloudinary",
-    "cloudinary_storage",
+    # Cloudinary media storage (loaded when installed)
+    *(
+        ["cloudinary", "cloudinary_storage"]
+        if importlib.util.find_spec("cloudinary")
+        and importlib.util.find_spec("cloudinary_storage")
+        else []
+    ),
 
     # Main application
     "menus.apps.MenusConfig",

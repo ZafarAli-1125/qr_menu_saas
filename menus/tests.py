@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 from unittest.mock import patch
@@ -8,9 +9,11 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import escape
 from PIL import Image
 
+from menus.ai_parser import parse_whatsapp_message, _normalise_result
 from menus.models import (
     DashboardThemeSelection,
     MenuCategory,
@@ -28,6 +31,12 @@ from menus.services.order_service import (
     create_order,
     normalize_phone,
     update_order_status,
+)
+from menus.services.whatsapp_service import (
+    handle_incoming_message,
+    is_customer_window_open,
+    refresh_whatsapp_access_token,
+    send_order_status_notification,
 )
 from menus.prism_themes import (
     COLOR_HYPER_CYAN,
@@ -1326,5 +1335,291 @@ class WhatsAppIntegrationTests(TestCase):
         self.config_a.refresh_from_db()
         self.assertEqual(self.config_a.access_token, 'EAAG_SECRET_TOKEN_A')
         self.assertEqual(self.config_a.verify_token, 'updated_verify_token')
+
+    def test_ai_parser_normalises_menu_ids_and_strips_hallucinated_items(self):
+        menu_items = [
+            {'id': self.burger_a.id, 'name': self.burger_a.name, 'price': '550.00'},
+        ]
+        # Foreign/invalid item ID (self.biryani_b.id belongs to restaurant_b) must be stripped
+        result = _normalise_result(
+            {
+                'intent': 'add_items',
+                'items': [
+                    {'id': self.burger_a.id, 'qty': 2},
+                    {'id': self.biryani_b.id, 'qty': 3},
+                    {'id': 999999, 'qty': 1},
+                ],
+                'delivery_type': 'Dine In',
+                'address': 'Table 5',
+                'phone': None,
+                'reply': 'Added 2 Crispy Zinger.',
+            },
+            menu_items,
+        )
+        self.assertEqual(result['intent'], 'add_items')
+        self.assertEqual(result['items'], [{'id': self.burger_a.id, 'qty': 2}])
+        self.assertEqual(result['delivery_type'], 'dine_in')
+        self.assertEqual(result['address'], 'Table 5')
+
+        # If Gemini key is absent, parser cleanly signals deterministic fallback
+        with patch.dict('os.environ', {'GEMINI_API_KEY': '', 'GOOGLE_API_KEY': ''}):
+            fallback_res = parse_whatsapp_message('2 zinger', self.restaurant_a.name, menu_items)
+        self.assertEqual(fallback_res, {'intent': 'fallback'})
+
+    @patch('menus.services.whatsapp_service._post_graph_api')
+    @patch('menus.services.whatsapp_service.parse_whatsapp_message')
+    def test_roman_urdu_checkout_requires_final_confirmation_before_order_creation(self, mock_parse, mock_post):
+        mock_post.return_value = {'ok': True, 'status_code': 200, 'data': {'messages': [{'id': 'wamid.out'}]}, 'error': ''}
+        sender = '923009998877'
+
+        # 1. Customer orders in Roman Urdu
+        mock_parse.return_value = {
+            'intent': 'add_items',
+            'items': [{'id': self.burger_a.id, 'qty': 2}],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': '2 Crispy Zinger cart mein add kar diye hain.',
+        }
+        handle_incoming_message(self.config_a, sender, 'Bilal', 'wamid.ru.1', 'text', '2 crispy zinger bhejo')
+        session = WhatsAppSession.objects.get(restaurant=self.restaurant_a, customer_phone=sender)
+        self.assertEqual(session.cart_json[0]['qty'], 2)
+        self.assertEqual(Order.objects.filter(restaurant=self.restaurant_a).count(), 0)
+
+        # 2. Checkout prompt -> Delivery selection
+        mock_parse.return_value = {
+            'intent': 'set_delivery_type',
+            'items': [],
+            'delivery_type': 'delivery',
+            'address': None,
+            'phone': None,
+            'reply': 'Delivery ke liye address bhej dein.',
+        }
+        handle_incoming_message(self.config_a, sender, 'Bilal', 'wamid.ru.2', 'text', 'delivery chahiye')
+        session.refresh_from_db()
+        self.assertEqual(session.state, WhatsAppSession.STATE_AWAITING_ADDRESS)
+        self.assertEqual(Order.objects.filter(restaurant=self.restaurant_a).count(), 0)
+
+        # 3. Address + phone provided -> moves to AWAITING_CONFIRMATION (NO order created yet!)
+        mock_parse.return_value = {
+            'intent': 'set_address',
+            'items': [],
+            'delivery_type': 'delivery',
+            'address': 'House 7, Gulberg II, Lahore',
+            'phone': '03001234567',
+            'reply': 'Address save ho gaya.',
+        }
+        handle_incoming_message(self.config_a, sender, 'Bilal', 'wamid.ru.3', 'text', 'House 7, Gulberg II, Lahore 03001234567')
+        session.refresh_from_db()
+        self.assertEqual(session.state, WhatsAppSession.STATE_AWAITING_CONFIRMATION)
+        self.assertEqual(session.delivery_address, 'House 7, Gulberg II, Lahore')
+        self.assertEqual(Order.objects.filter(restaurant=self.restaurant_a).count(), 0)
+
+        # 4. Customer sends Roman Urdu final confirmation -> Django creates DB Order!
+        mock_parse.return_value = {
+            'intent': 'confirm_order',
+            'items': [],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': 'Confirm kar raha hoon.',
+        }
+        handle_incoming_message(self.config_a, sender, 'Bilal', 'wamid.ru.4', 'text', 'haan order kar do')
+        session.refresh_from_db()
+        self.assertEqual(session.state, WhatsAppSession.STATE_IDLE)
+        self.assertEqual(session.cart_json, [])
+        order = Order.objects.get(restaurant=self.restaurant_a, customer_phone=sender)
+        self.assertEqual(order.total_amount, Decimal('1100.00'))
+        self.assertEqual(order.customer_address, 'House 7, Gulberg II, Lahore')
+        self.assertIn('03001234567', order.notes)
+
+    @patch('menus.services.whatsapp_service._post_graph_api')
+    @patch('menus.services.whatsapp_service.parse_whatsapp_message')
+    def test_multiple_items_removal_and_ambiguous_replies_keep_consistent_cart(self, mock_parse, mock_post):
+        mock_post.return_value = {'ok': True, 'status_code': 200, 'data': {}, 'error': ''}
+        fries = MenuItem.objects.create(
+            restaurant=self.restaurant_a,
+            category=self.category_a,
+            name='Loaded Fries',
+            regular_price=Decimal('300.00'),
+            availability_status=MenuItem.STATUS_AVAILABLE,
+        )
+        sender = '923004445566'
+
+        # Add multiple items at once
+        mock_parse.return_value = {
+            'intent': 'add_items',
+            'items': [
+                {'id': self.burger_a.id, 'qty': 2},
+                {'id': fries.id, 'qty': 1},
+            ],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': '',
+        }
+        handle_incoming_message(self.config_a, sender, 'Sara', 'wamid.m.1', 'text', '2 crispy zinger and 1 loaded fries')
+        session = WhatsAppSession.objects.get(restaurant=self.restaurant_a, customer_phone=sender)
+        self.assertEqual(len(session.cart_json), 2)
+
+        # Ambiguous reply should ask clarification without corrupting cart
+        mock_parse.return_value = {
+            'intent': 'unclear',
+            'items': [],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': 'Which item would you like to remove: Crispy Zinger or Loaded Fries?',
+        }
+        handle_incoming_message(self.config_a, sender, 'Sara', 'wamid.m.2', 'text', 'remove it')
+        session.refresh_from_db()
+        self.assertEqual(len(session.cart_json), 2)
+        self.assertEqual(Order.objects.filter(restaurant=self.restaurant_a).count(), 0)
+
+        # Remove Crispy Zinger completely; Loaded Fries remains with accurate DB price
+        mock_parse.return_value = {
+            'intent': 'remove_items',
+            'items': [{'id': self.burger_a.id, 'qty': 99}],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': '',
+        }
+        handle_incoming_message(self.config_a, sender, 'Sara', 'wamid.m.3', 'text', 'remove crispy zinger')
+        session.refresh_from_db()
+        self.assertEqual(len(session.cart_json), 1)
+        self.assertEqual(session.cart_json[0]['id'], fries.id)
+        self.assertIn('300.00', mock_post.call_args[0][1]['interactive']['body']['text'])
+
+    @patch('menus.services.whatsapp_service._post_graph_api')
+    @patch('menus.services.whatsapp_service.parse_whatsapp_message')
+    def test_empty_cart_checkout_and_takeaway_selection_validation(self, mock_parse, mock_post):
+        mock_post.return_value = {'ok': True, 'status_code': 200, 'data': {}, 'error': ''}
+        sender = '923117778899'
+
+        # Checkout on empty cart must NOT create any order
+        mock_parse.return_value = {
+            'intent': 'confirm_order',
+            'items': [],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': '',
+        }
+        handle_incoming_message(self.config_a, sender, 'Usman', 'wamid.e.1', 'text', 'checkout')
+        self.assertEqual(Order.objects.filter(restaurant=self.restaurant_a).count(), 0)
+        self.assertIn('empty', mock_post.call_args[0][1]['text']['body'].lower())
+
+        # Add item + select Takeaway -> asks confirmation -> confirm creates Takeaway order cleanly
+        mock_parse.return_value = {
+            'intent': 'add_items',
+            'items': [{'id': self.burger_a.id, 'qty': 1}],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': '',
+        }
+        handle_incoming_message(self.config_a, sender, 'Usman', 'wamid.e.2', 'text', '1 crispy zinger')
+
+        mock_parse.return_value = {
+            'intent': 'set_delivery_type',
+            'items': [],
+            'delivery_type': 'takeaway',
+            'address': None,
+            'phone': None,
+            'reply': '',
+        }
+        handle_incoming_message(self.config_a, sender, 'Usman', 'wamid.e.3', 'text', 'takeaway')
+        session = WhatsAppSession.objects.get(restaurant=self.restaurant_a, customer_phone=sender)
+        self.assertEqual(session.state, WhatsAppSession.STATE_AWAITING_CONFIRMATION)
+        self.assertEqual(Order.objects.filter(restaurant=self.restaurant_a).count(), 0)
+
+        mock_parse.return_value = {
+            'intent': 'confirm_order',
+            'items': [],
+            'delivery_type': None,
+            'address': None,
+            'phone': None,
+            'reply': '',
+        }
+        handle_incoming_message(self.config_a, sender, 'Usman', 'wamid.e.4', 'text', 'confirm')
+        order = Order.objects.get(restaurant=self.restaurant_a, customer_phone=sender)
+        self.assertEqual(order.order_type, Order.TYPE_TAKEAWAY)
+        self.assertEqual(order.total_amount, Decimal('550.00'))
+
+    @patch('menus.services.whatsapp_service._post_graph_api')
+    def test_multi_restaurant_session_isolation_and_duplicate_message_guard(self, mock_post):
+        mock_post.return_value = {'ok': True, 'status_code': 200, 'data': {}, 'error': ''}
+        sender = '923001112233'
+
+        # Customer interacts with Restaurant A and Restaurant B separately
+        handle_incoming_message(
+            self.config_a, sender, 'Ali', 'wamid.iso.a1', 'interactive', f'item_{self.burger_a.id}'
+        )
+        handle_incoming_message(
+            self.config_b, sender, 'Ali', 'wamid.iso.b1', 'interactive', f'item_{self.biryani_b.id}'
+        )
+        # Re-sending identical wamid.iso.a1 must be ignored by session guard
+        handle_incoming_message(
+            self.config_a, sender, 'Ali', 'wamid.iso.a1', 'interactive', f'item_{self.burger_a.id}'
+        )
+        # Attempting to add Restaurant B's dish to Restaurant A session must be rejected
+        handle_incoming_message(
+            self.config_a, sender, 'Ali', 'wamid.iso.a2', 'interactive', f'item_{self.biryani_b.id}'
+        )
+
+        sess_a = WhatsAppSession.objects.get(restaurant=self.restaurant_a, customer_phone=sender)
+        sess_b = WhatsAppSession.objects.get(restaurant=self.restaurant_b, customer_phone=sender)
+        self.assertEqual(len(sess_a.cart_json), 1)
+        self.assertEqual(sess_a.cart_json[0]['id'], self.burger_a.id)
+        self.assertEqual(sess_a.cart_json[0]['qty'], 1)
+        self.assertEqual(len(sess_b.cart_json), 1)
+        self.assertEqual(sess_b.cart_json[0]['id'], self.biryani_b.id)
+
+    @patch('menus.services.whatsapp_service._post_graph_api')
+    def test_expired_24_hour_window_blocks_freeform_and_falls_back_to_template(self, mock_post):
+        mock_post.return_value = {'ok': True, 'status_code': 200, 'data': {}, 'error': ''}
+        sender = '923008887766'
+        session = WhatsAppSession.objects.create(
+            restaurant=self.restaurant_a,
+            customer_phone=sender,
+            customer_name='Tariq',
+            last_incoming_message_at=timezone.now() - timedelta(hours=25),
+        )
+        self.assertFalse(is_customer_window_open(session))
+
+        order = create_order(
+            restaurant=self.restaurant_a,
+            customer_name='Tariq',
+            customer_phone=sender,
+            items_payload=[{'menu_item_id': self.burger_a.id, 'quantity': 1}],
+            source=Order.SOURCE_WHATSAPP_BOT,
+        )
+
+        # Without approved template configured, expired window blocks freeform text
+        blocked_res = send_order_status_notification(self.config_a, order)
+        self.assertFalse(blocked_res['ok'])
+        self.assertTrue(blocked_res.get('window_closed'))
+        self.assertFalse(mock_post.called)
+
+        # With approved template configured, status notification sends template message instead
+        self.config_a.fallback_template_name = 'order_status_update'
+        self.config_a.save(update_fields=['fallback_template_name'])
+        tpl_res = send_order_status_notification(self.config_a, order)
+        self.assertTrue(tpl_res['ok'])
+        self.assertEqual(mock_post.call_args[0][1]['type'], 'template')
+        self.assertEqual(mock_post.call_args[0][1]['template']['name'], 'order_status_update')
+
+    def test_token_refresh_never_overwrites_valid_token_on_error(self):
+        self.config_a.token_expires_at = timezone.now() + timedelta(days=5)
+        self.config_a.save(update_fields=['token_expires_at'])
+        with patch.dict('os.environ', {'META_APP_ID': 'app123', 'META_APP_SECRET': 'secret456'}):
+            with patch('menus.services.whatsapp_service.urllib.request.urlopen', side_effect=RuntimeError('Network down')):
+                res = refresh_whatsapp_access_token(self.config_a)
+        self.assertFalse(res['ok'])
+        self.config_a.refresh_from_db()
+        self.assertEqual(self.config_a.access_token, 'EAAG_SECRET_TOKEN_A')
+        self.assertIn('Network down', self.config_a.last_token_error)
+
 
 

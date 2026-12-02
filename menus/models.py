@@ -534,6 +534,16 @@ class WhatsAppConfig(models.Model):
         blank=True,
         help_text='Optional custom greeting sent when customers say Hi or Menu.',
     )
+    fallback_template_name = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        help_text='Optional approved Meta WhatsApp template used when the 24-hour customer service window is closed.',
+    )
+    fallback_template_language = models.CharField(max_length=16, blank=True, default='en')
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    token_refreshed_at = models.DateTimeField(null=True, blank=True)
+    last_token_error = models.TextField(blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -563,6 +573,7 @@ class WhatsAppSession(models.Model):
     STATE_CART_REVIEW = 'cart_review'
     STATE_SELECTING_ORDER_TYPE = 'selecting_order_type'
     STATE_AWAITING_ADDRESS = 'awaiting_address'
+    STATE_AWAITING_CONFIRMATION = 'awaiting_confirmation'
 
     STATE_CHOICES = [
         (STATE_IDLE, 'Idle'),
@@ -571,6 +582,7 @@ class WhatsAppSession(models.Model):
         (STATE_CART_REVIEW, 'Cart Review'),
         (STATE_SELECTING_ORDER_TYPE, 'Selecting Order Type'),
         (STATE_AWAITING_ADDRESS, 'Awaiting Address / Table'),
+        (STATE_AWAITING_CONFIRMATION, 'Awaiting Final Confirmation'),
     ]
 
     restaurant = models.ForeignKey(
@@ -584,7 +596,12 @@ class WhatsAppSession(models.Model):
     selected_category_id = models.IntegerField(null=True, blank=True)
     order_type = models.CharField(max_length=20, default=Order.TYPE_DELIVERY)
     cart_json = models.JSONField(default=list, blank=True)
+    conversation_history = models.JSONField(default=list, blank=True)
+    last_bot_prompt = models.TextField(blank=True, default='')
+    delivery_address = models.TextField(blank=True, default='')
+    delivery_phone = models.CharField(max_length=32, blank=True, default='')
     last_message_id = models.CharField(max_length=120, blank=True)
+    last_incoming_message_at = models.DateTimeField(null=True, blank=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
