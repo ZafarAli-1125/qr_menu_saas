@@ -769,25 +769,10 @@ def paginate_menu_blocks(categories, max_page_weight=20, max_blocks_per_page=4, 
                 )
                 blocks.append(MenuPageBlock(category, chunk_items, disp_name, cover_image))
 
-    pages = []
-    current_page = []
-    current_weight = 0
-
-    for block in blocks:
-        block_weight = block.weight
-        if current_page and (
-            current_weight + block_weight > max_page_weight
-            or len(current_page) >= max_blocks_per_page
-        ):
-            pages.append(current_page)
-            current_page = []
-            current_weight = 0
-
-        current_page.append(block)
-        current_weight += block_weight
-
-    if current_page:
-        pages.append(current_page)
+    pages = [
+        blocks[i:i + max_blocks_per_page]
+        for i in range(0, len(blocks), max_blocks_per_page)
+    ]
 
     return pages
 

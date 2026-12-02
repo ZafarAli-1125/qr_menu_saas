@@ -46,8 +46,8 @@
 
               <!-- ═══ EMBEDDED RIGHT GREEN SIDEBAR ═══ -->
               <aside class="absolute top-0 right-0 w-[31%] h-[98%] bg-[#2E5A1C] rounded-bl-[64px] z-0 flex flex-col justify-between py-2.5 pr-2 pl-4 pointer-events-none select-none">
-                <!-- Top of Green Sidebar: Restaurant Branding -->
-                <div class="flex flex-col items-end">
+                <!-- Top of Green Sidebar: Restaurant Branding (z-30 clearance above cards) -->
+                <div class="relative z-30 flex flex-col items-end">
                   {% if restaurant.logo %}
                     <img src="{{ restaurant.logo_url }}" alt="Logo"
                          class="w-6 h-6 rounded-full object-cover border border-white/80 ml-auto mb-0.5 shadow-sm">
@@ -87,22 +87,22 @@
                 <path d="M7 16 C5 21 7 26 12 26 C15 25 16 21 14 17 Z" fill="currentColor" fill-opacity="0.2"/>
               </svg>
 
-              <!-- ═══ FOREGROUND MENU ITEMS (Top-down stacked categories with dot leaders) ═══ -->
-              <div class="relative z-10 flex-1 flex flex-col justify-start items-stretch gap-2.5 pl-3 pr-[15%] py-2.5 overflow-y-auto no-scrollbar">
+              <!-- ═══ FOREGROUND MENU ITEMS (Top-down stacked categories with dot leaders & top-right logo clearance) ═══ -->
+              <div class="relative z-10 flex-1 flex flex-col justify-start items-stretch gap-1.5 pl-2.5 pr-[15%] pt-9 pb-2 overflow-y-auto no-scrollbar">
                 {% for block in page %}
-                  <article class="flex items-center justify-between gap-2 rounded-xl bg-white/85 border border-[#2E5A1C]/12 px-2.5 py-2 shadow-[0_2px_8px_rgba(46,90,28,0.05)]">
+                  <article class="flex items-center justify-between gap-2">
                     <!-- Left Column: Category Title + Curved Swoosh + Items -->
-                    <div class="flex-1 min-w-0">
-                      <h2 class="text-[#111111] font-black uppercase text-[11px] sm:text-xs tracking-wide leading-tight truncate">
+                    <div class="flex-1 min-w-0 rounded-xl bg-white/90 border border-[#2E5A1C]/12 px-2.5 py-1.5">
+                      <h2 class="text-[#111111] font-black uppercase text-[10.5px] sm:text-xs tracking-wide leading-tight truncate">
                         {{ block.display_name }}
                       </h2>
                       <!-- Sleek green curved swoosh underline -->
-                      <svg class="w-20 h-2 text-[#2E5A1C] mb-1" viewBox="0 0 100 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <svg class="w-16 h-1.5 text-[#2E5A1C] mb-0.5" viewBox="0 0 100 8" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M1 3.5 C30 6.5 70 6.5 99 2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
                       </svg>
-                      <div class="space-y-0.5">
+                      <div>
                         {% for item in block.items %}
-                          <div class="menu-item-row text-[10.5px] sm:text-xs leading-[1.3]">
+                          <div class="menu-item-row text-[10px] sm:text-[11.5px] leading-tight py-[1.5px]">
                             <span class="text-[#111111] font-semibold truncate min-w-0">{{ item.name }}</span>
                             <span class="menu-item-leader" aria-hidden="true"></span>
                             <span class="text-[#2E5A1C] font-black whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
@@ -112,12 +112,12 @@
                     </div>
 
                     <!-- Right Side: Overlapping Circular Food Photo -->
-                    <div class="shrink-0 p-[2px] rounded-full bg-white ring-2 ring-[#2E5A1C] shadow-md">
+                    <div class="shrink-0 p-[2px] rounded-full bg-white ring-2 ring-[#2E5A1C] shadow-sm">
                       {% if block.display_image %}
                         <img src="{{ block.display_image }}" alt="{{ block.display_name }}"
-                             class="w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full object-cover block">
+                             class="w-[56px] h-[56px] sm:w-[66px] sm:h-[66px] rounded-full object-cover block">
                       {% else %}
-                        <div class="w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] rounded-full bg-[#2E5A1C]/10 flex items-center justify-center text-lg font-black text-[#2E5A1C]">
+                        <div class="w-[56px] h-[56px] sm:w-[66px] sm:h-[66px] rounded-full bg-[#2E5A1C]/10 flex items-center justify-center text-base font-black text-[#2E5A1C]">
                           {{ block.display_name|slice:":1"|upper }}
                         </div>
                       {% endif %}

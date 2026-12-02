@@ -81,19 +81,19 @@
         <div class="menu-page street-page absolute inset-0 w-full h-full overflow-hidden {% if not forloop.first %}hidden{% endif %}" data-page="{{ forloop.counter0 }}">
 
           <!-- Front Face -->
-          <div class="page-front street-surface absolute inset-0 w-full h-full flex flex-col justify-start items-stretch gap-2.5 px-3.5 py-2.5 overflow-y-auto no-scrollbar">
+          <div class="page-front street-surface absolute inset-0 w-full h-full flex flex-col justify-start items-stretch gap-1.5 px-3 py-1.5 overflow-y-auto no-scrollbar">
             {% for block in page %}
               <!-- Category row: left = text+prices, right = image -->
-              <article class="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_92px] items-center gap-2.5 rounded-xl bg-white/85 border border-[#991B1B]/12 px-2.5 py-2 shadow-[0_2px_8px_rgba(153,27,27,0.05)]">
+              <article class="grid grid-cols-[1fr_76px] sm:grid-cols-[1fr_86px] items-center gap-2 rounded-xl bg-white/85 border border-[#991B1B]/12 px-2.5 py-1.5 shadow-[0_1px_6px_rgba(153,27,27,0.05)]">
 
                 <!-- Left column: heading + item rows -->
                 <div class="min-w-0">
-                  <h2 class="text-[#991B1B] font-extrabold text-[11px] sm:text-xs uppercase tracking-wide pb-1 mb-1 border-b border-[#991B1B]/15 truncate">
+                  <h2 class="text-[#991B1B] font-extrabold text-[11px] sm:text-xs uppercase tracking-wide pb-0.5 mb-0.5 border-b border-[#991B1B]/15 truncate">
                     {{ block.display_name }}
                   </h2>
-                  <div class="space-y-0.5">
+                  <div>
                     {% for item in block.items %}
-                      <div class="menu-item-row text-[10.5px] sm:text-xs leading-snug py-0.5">
+                      <div class="menu-item-row text-[10.5px] sm:text-xs leading-tight py-[1.5px]">
                         <span class="text-neutral-800 font-medium truncate min-w-0">{{ item.name }}</span>
                         <span class="menu-item-leader" aria-hidden="true"></span>
                         <span class="text-[#991B1B] font-bold whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
@@ -106,10 +106,10 @@
                 <div class="shrink-0 flex items-center justify-end">
                   {% if block.display_image %}
                     <img src="{{ block.display_image }}" alt="{{ block.display_name }}"
-                         class="w-[78px] h-[64px] sm:w-[90px] sm:h-[72px] object-cover rounded-xl shadow-sm border border-neutral-100">
+                         class="w-[74px] h-[60px] sm:w-[84px] sm:h-[68px] object-cover rounded-lg shadow-sm border border-[#991B1B]/15">
                   {% else %}
-                    <div class="w-[78px] h-[64px] sm:w-[90px] sm:h-[72px] rounded-xl bg-[#991B1B]/10 border border-neutral-100 flex items-center justify-center">
-                      <span class="text-xl font-black text-[#991B1B]">{{ block.display_name|slice:":1"|upper }}</span>
+                    <div class="w-[74px] h-[60px] sm:w-[84px] sm:h-[68px] rounded-lg bg-[#991B1B]/10 border border-[#991B1B]/15 flex items-center justify-center">
+                      <span class="text-lg font-black text-[#991B1B]">{{ block.display_name|slice:":1"|upper }}</span>
                     </div>
                   {% endif %}
                 </div>
