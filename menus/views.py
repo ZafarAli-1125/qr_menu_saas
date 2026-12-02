@@ -1165,6 +1165,7 @@ def whatsapp_webhook(request):
         )
         if mode == 'subscribe' and token_matches:
             return HttpResponse(challenge, content_type='text/plain', status=200)
+        logger.warning('[WhatsApp Webhook GET] Verification failed mode=%s', mode)
         return HttpResponse('Forbidden', content_type='text/plain', status=403)
 
     if request.method != 'POST':
@@ -1179,6 +1180,7 @@ def whatsapp_webhook(request):
             hashlib.sha256,
         ).hexdigest()
         if not hmac.compare_digest(supplied_signature, expected_signature):
+            logger.warning('[WhatsApp Webhook POST] Rejected due to invalid X-Hub-Signature-256.')
             return JsonResponse({'error': 'Invalid webhook signature.'}, status=403)
 
     if _rate_limit_exceeded(request, 'whatsapp-webhook', limit=120):
@@ -1212,7 +1214,9 @@ def whatsapp_webhook(request):
 
             metadata = value.get('metadata', {})
             phone_number_id = str(metadata.get('phone_number_id') or '').strip()
+            clean_phone_id = ''.join(ch for ch in phone_number_id if ch.isdigit())
             if not phone_number_id:
+                logger.warning('[WhatsApp Webhook POST] Missing metadata.phone_number_id in payload.')
                 continue
 
             contacts_map = {}
@@ -1243,6 +1247,7 @@ def whatsapp_webhook(request):
                     sender_is_user_id = bool(contact_user)
                 sender = normalize_whatsapp_recipient(raw_sender, sender_is_user_id)
                 if not sender:
+                    logger.warning('[WhatsApp Webhook POST] Could not normalize sender from raw=%s', raw_sender)
                     continue
                 sender_name = contacts_map.get(str(raw_sender), '')
                 msg_type = msg.get('type', '')
@@ -1263,12 +1268,27 @@ def whatsapp_webhook(request):
                         or msg.get('button', {}).get('text', '')
                     )
 
+                logger.info(
+                    '[WhatsApp Webhook POST] Inbound msg_id=%s phone_number_id=%s sender=%s type=%s',
+                    msg_id,
+                    phone_number_id,
+                    sender,
+                    msg_type,
+                )
+
                 configs = list(
                     WhatsAppConfig.objects.select_related('restaurant')
-                    .filter(phone_number_id=phone_number_id, is_enabled=True)
+                    .filter(
+                        Q(phone_number_id=phone_number_id) | Q(phone_number_id=clean_phone_id),
+                        is_enabled=True,
+                    )
                     .order_by('restaurant_id')
                 )
                 if not configs:
+                    logger.warning(
+                        '[WhatsApp Webhook POST] No enabled WhatsAppConfig matched phone_number_id=%s',
+                        phone_number_id,
+                    )
                     continue
 
                 text = msg_payload.strip() if msg_type == 'text' else ''
@@ -1297,7 +1317,7 @@ def whatsapp_webhook(request):
                         )
                         .filter(
                             customer_phone=sender,
-                            restaurant__whatsapp_config__phone_number_id=phone_number_id,
+                            restaurant__whatsapp_config__phone_number_id__in=[phone_number_id, clean_phone_id],
                             restaurant__whatsapp_config__is_enabled=True,
                         )
                         .order_by('-updated_at')

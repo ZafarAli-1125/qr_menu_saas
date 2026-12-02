@@ -6,7 +6,7 @@ Handles:
 - Safe token handling and optional long-lived Meta User token refresh
 - 24-hour customer service window tracking & template fallback enforcement
 - 60-day stale session/cart cleanup for inactive customers
-- Hybrid interactive + Gemini AI conversational ordering per (restaurant, sender)
+- All-items checkbox browse view + chat/AI ordering per (restaurant, sender)
 - Strict Django-validated cart management and transactional order creation
 """
 
@@ -32,8 +32,6 @@ from menus.services.order_service import create_order, normalize_phone
 
 logger = logging.getLogger(__name__)
 
-# Meta's Customer Service Window is strictly 24 hours from the customer's
-# latest inbound message (distinct from 60-day session retention and OAuth tokens).
 CUSTOMER_SERVICE_WINDOW = timedelta(hours=24)
 SESSION_RETENTION_WINDOW = timedelta(days=60)
 MAX_HISTORY_TURNS = 12
@@ -132,10 +130,6 @@ def refresh_whatsapp_access_token(config: WhatsAppConfig, force: bool = False) -
     """
     Refresh a 60-day Meta long-lived User access token before expiration (<= 15 days left)
     using META_APP_ID / META_APP_SECRET from environment variables.
-
-    Note: Meta System User tokens typically do not expire unless revoked and have
-    token_expires_at = None; this helper will not touch them unless force=True.
-    Never overwrites an existing valid token if the Meta request fails or returns empty.
     """
     if not config or not (config.access_token or '').strip():
         return {'ok': False, 'refreshed': False, 'error': 'No access token stored.'}
@@ -341,11 +335,7 @@ def send_whatsapp_test_message(
     to_phone: str = '',
     custom_text: str = '',
 ) -> dict:
-    """
-    Send a verification test message from /dashboard/whatsapp/test/
-    to confirm Meta Cloud API credentials and outbound delivery.
-    Accepts 1, 2, or 3 arguments safely.
-    """
+    """Send a verification test message from /dashboard/whatsapp/test/."""
     restaurant = getattr(config, 'restaurant', None)
     target_phone = (
         str(to_phone or '').strip()
@@ -409,7 +399,7 @@ def send_interactive_list(
 ) -> dict:
     """
     Send an interactive list message (max 10 total rows per Meta spec).
-    Gracefully falls back to a clean numbered text message if total rows > 10.
+    Gracefully falls back to a clean numbered checkbox text message if total rows > 10.
     """
     total_rows = sum(len(sec.get('rows', [])) for sec in sections)
     if total_rows > 10:
@@ -421,9 +411,9 @@ def send_interactive_list(
                 lines.append(f'*{sec_title}*')
             for row in sec.get('rows', []):
                 desc = f" — {row['description']}" if row.get('description') else ''
-                lines.append(f'{idx}. {row["title"]}{desc}')
+                lines.append(f'☐ *{idx}.* {row["title"]}{desc}')
                 idx += 1
-        lines.append('\nReply with the number of your choice (e.g. *1*).')
+        lines.append('\nItem ka *number* (jaise *1* ya *1, 2*) ya *naam* likh kar bhej dein.')
         return send_text_message(config, to_phone, '\n'.join(lines))
 
     clean_to = _recipient_id(to_phone)
@@ -440,7 +430,7 @@ def send_interactive_list(
             rows_out.append(row_entry)
         if rows_out:
             formatted_sections.append({
-                'title': str(sec.get('title') or 'Options')[:24],
+                'title': str(sec.get('title') or 'Menu Items')[:24],
                 'rows': rows_out,
             })
 
@@ -453,7 +443,7 @@ def send_interactive_list(
             'type': 'list',
             'body': {'text': str(body_text)[:1024]},
             'action': {
-                'button': str(button_label or 'Select')[:20],
+                'button': str(button_label or 'Browse Items')[:20],
                 'sections': formatted_sections,
             },
         },
@@ -505,11 +495,56 @@ def _get_available_menu_items(restaurant) -> list[dict]:
     return items
 
 
+def _build_all_items_checkbox_catalog(restaurant) -> tuple[str, list[dict], list[dict]]:
+    """
+    Build:
+    1) Full numbered checkbox list (☐ 1. Item — PKR ...) across all active categories & deals.
+    2) Flat numbered item list for number/text matching.
+    3) Interactive list sections showing all available items with ☐ prefix.
+    """
+    active_cats = _get_active_categories_with_items(restaurant)
+    flat_items = []
+    lines = [f'*{restaurant.name}* — *All Menu Items & Deals*', '']
+    sections = []
+    idx = 1
+
+    for cat, items in active_cats:
+        lines.append(f'*{cat.name}:*')
+        sec_rows = []
+        for item in items:
+            price_val = Decimal(str(item.effective_price)).quantize(Decimal('0.01'))
+            lines.append(f'☐ *{idx}.* {item.name} — PKR {price_val}')
+            flat_items.append({
+                'num': idx,
+                'id': item.id,
+                'name': item.name,
+                'category': cat.name,
+                'price': str(price_val),
+            })
+            sec_rows.append({
+                'id': f'item_{item.id}',
+                'title': f'☐ {item.name}'[:24],
+                'description': f'#{idx} • PKR {price_val}'[:72],
+            })
+            idx += 1
+        if sec_rows:
+            sections.append({
+                'title': cat.name[:24],
+                'rows': sec_rows,
+            })
+        lines.append('')
+
+    lines.append(
+        'Select karne ke liye item ka *number* (jaise *1* ya *1, 3*) ya *naam* likh kar bhej dein, '
+        'ya neeche *Browse Items* se pick karein.'
+    )
+    return '\n'.join(lines).strip(), flat_items, sections
+
+
 def _recalculate_cart(restaurant, raw_cart: list | None) -> tuple[list[dict], list[dict], Decimal]:
     """
     Validate cart items strictly against DB MenuItem rows scoped to `restaurant`.
     Always calculates unit_price, line_total, and total_amount from DB records.
-    Returns: (sanitized_cart_json, create_order_items_payload, total_decimal)
     """
     if not isinstance(raw_cart, list) or not raw_cart:
         return [], [], Decimal('0.00')
@@ -580,7 +615,7 @@ def _format_cart_summary(cart_items: list[dict], total: Decimal | None = None) -
         name = entry.get('name', 'Item')
         line_val = Decimal(str(entry.get('line_total') or entry.get('unit_price') or '0'))
         computed_total += line_val
-        lines.append(f'• {qty}x {name} — Rs. {line_val:.2f}')
+        lines.append(f'☑ {qty}x {name} — Rs. {line_val:.2f}')
     grand_total = total if total is not None else computed_total
     lines.append(f'\n*Total:* Rs. {grand_total:.2f}')
     return '\n'.join(lines)
@@ -608,7 +643,7 @@ def _format_order_confirmation_summary(
             lines.append(f'*Contact Phone:* {phone}')
     elif order_type == Order.TYPE_DINE_IN and address:
         lines.append(f'*Table:* {address}')
-    lines.append('\nPlease confirm your order below or reply *Confirm* / *Cancel*.')
+    lines.append('\nOrder book karne ke liye *Confirm* ya *Cancel* bhejein.')
     return '\n'.join(lines)
 
 
@@ -657,6 +692,7 @@ def _send_categories_menu(
     sender_phone: str,
     greeting_prefix: str = '',
 ) -> None:
+    """Send all available menu items & deals with checkbox markers (☐) and interactive picker."""
     restaurant = config.restaurant
     active_cats = _get_active_categories_with_items(restaurant)
     if not active_cats:
@@ -672,31 +708,30 @@ def _send_categories_menu(
         return
 
     welcome = (getattr(config, 'welcome_message', '') or '').strip()
+    catalog_text, _, sections = _build_all_items_checkbox_catalog(restaurant)
     header = greeting_prefix.strip() or (
         f'*{restaurant.name}* — Welcome!\n'
         + (f'{welcome}\n' if welcome else '')
-        + 'Please choose a menu category below:'
     )
-    rows = [
-        {
-            'id': f'cat_{cat.id}',
-            'title': cat.name[:24],
-            'description': f'{len(items)} dish(es) available'[:72],
-        }
-        for cat, items in active_cats
-    ]
-    session.state = getattr(WhatsAppSession, 'STATE_SELECTING_CATEGORY', 'selecting_category')
+    msg_body = f'{header}\n{catalog_text}'.strip()
+
+    session.state = getattr(WhatsAppSession, 'STATE_SELECTING_ITEM', 'selecting_item')
     _set_if_attr(session, 'selected_category_id', None)
-    _set_if_attr(session, 'last_bot_prompt', header)
-    _append_history(session, 'assistant', header)
+    _set_if_attr(session, 'last_bot_prompt', msg_body[:1024])
+    _append_history(session, 'assistant', msg_body[:1200])
     session.save()
-    send_interactive_list(
-        config,
-        sender_phone,
-        body_text=header,
-        button_label='View Categories',
-        sections=[{'title': 'Menu Categories', 'rows': rows}],
-    )
+
+    send_text_message(config, sender_phone, msg_body)
+
+    total_rows = sum(len(sec.get('rows', [])) for sec in sections)
+    if 0 < total_rows <= 10:
+        send_interactive_list(
+            config,
+            sender_phone,
+            body_text='Neeche *Browse Items* se bhi item select kar sakte hain:',
+            button_label='Browse Items',
+            sections=sections,
+        )
 
 
 def _send_category_items(
@@ -713,8 +748,8 @@ def _send_category_items(
         ).order_by('display_order', 'name')
     )
     if not available_items:
-        msg = f'No items are currently available in *{category.name}*. Please choose another category.'
-        session.state = getattr(WhatsAppSession, 'STATE_SELECTING_CATEGORY', 'selecting_category')
+        msg = f'No items are currently available in *{category.name}*. Please choose another item.'
+        session.state = getattr(WhatsAppSession, 'STATE_SELECTING_ITEM', 'selecting_item')
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', msg)
         session.save()
@@ -724,12 +759,12 @@ def _send_category_items(
     rows = [
         {
             'id': f'item_{item.id}',
-            'title': item.name[:24],
-            'description': f'Rs. {item.effective_price:.2f}'[:72],
+            'title': f'☐ {item.name}'[:24],
+            'description': f'PKR {item.effective_price:.2f}'[:72],
         }
         for item in available_items
     ]
-    prompt = f'*{category.name}* — Select a dish to add to your cart:'
+    prompt = f'*{category.name}* — Select an item to add to your cart:'
     session.state = getattr(WhatsAppSession, 'STATE_SELECTING_ITEM', 'selecting_item')
     _set_if_attr(session, 'selected_category_id', category.id)
     _set_if_attr(session, 'last_bot_prompt', prompt)
@@ -739,7 +774,7 @@ def _send_category_items(
         config,
         sender_phone,
         body_text=prompt,
-        button_label='Choose Dish',
+        button_label='Browse Items',
         sections=[{'title': category.name[:24], 'rows': rows}],
     )
 
@@ -753,7 +788,7 @@ def _send_cart_review(
     cart_items, _, total = _recalculate_cart(config.restaurant, getattr(session, 'cart_json', []))
     _set_if_attr(session, 'cart_json', cart_items)
     if not cart_items:
-        msg = f'*{config.restaurant.name}*\nYour cart is currently empty. Reply *Menu* to browse dishes.'
+        msg = f'*{config.restaurant.name}*\nYour cart is currently empty. Reply *Menu* to browse items.'
         session.state = getattr(WhatsAppSession, 'STATE_IDLE', 'idle')
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', msg)
@@ -818,7 +853,7 @@ def _finalize_and_create_order(
         address_val = (getattr(locked_session, 'delivery_address', '') or '').strip()
         if order_type == Order.TYPE_DELIVERY and not address_val:
             locked_session.state = getattr(WhatsAppSession, 'STATE_AWAITING_ADDRESS', 'awaiting_address')
-            msg = 'Please send your delivery address before placing the order.'
+            msg = 'Please send your *Name* and *Delivery Address* before placing the order.'
             _set_if_attr(locked_session, 'last_bot_prompt', msg)
             _append_history(locked_session, 'assistant', msg)
             locked_session.save()
@@ -839,9 +874,15 @@ def _finalize_and_create_order(
         if delivery_phone_val and delivery_phone_val != sender_phone:
             notes = f'Contact Phone: {delivery_phone_val}'
 
+        customer_name_val = (
+            sender_name
+            or getattr(locked_session, 'customer_name', '')
+            or 'WhatsApp Customer'
+        ).strip()
+
         order = create_order(
             restaurant=restaurant,
-            customer_name=(sender_name or getattr(locked_session, 'customer_name', '') or 'WhatsApp Customer').strip(),
+            customer_name=customer_name_val,
             customer_phone=sender_phone,
             items_payload=items_payload,
             order_type=order_type,
@@ -858,8 +899,8 @@ def _finalize_and_create_order(
         _set_if_attr(locked_session, 'delivery_phone', '')
         _set_if_attr(locked_session, 'last_bot_prompt', '')
         receipt_lines = [
-            f'*{restaurant.name}* — ✅ *Order Received!*',
-            f'*Restaurant:* {restaurant.name}',
+            f'*{restaurant.name}* — ✅ *Order Booked!*',
+            f'*Customer:* {order.customer_name}',
             f'*Order Code:* {order.order_code}',
             f'*Type:* {_ORDER_TYPE_LABELS.get(order.order_type, order.order_type)}',
         ]
@@ -882,10 +923,7 @@ def _finalize_and_create_order(
 
 
 def _add_items_to_cart(restaurant, raw_cart: list, item_requests: list[dict], *, replace_qty: bool = False) -> tuple[list[dict], list[dict]]:
-    """
-    Apply validated item additions or exact quantity updates strictly scoped to `restaurant`.
-    Returns (updated_cart_json, added_or_updated_names).
-    """
+    """Apply validated item additions or exact quantity updates strictly scoped to `restaurant`."""
     current_cart, _, _ = _recalculate_cart(restaurant, raw_cart)
     by_id = {entry['id']: dict(entry) for entry in current_cart}
     order_seq = [entry['id'] for entry in current_cart]
@@ -956,7 +994,7 @@ def _remove_items_from_cart(restaurant, raw_cart: list, item_requests: list[dict
 
 def _match_menu_items_deterministically(text: str, menu_items: list[dict]) -> list[dict]:
     """
-    Offline deterministic matcher used only when Gemini is unconfigured/unavailable.
+    Offline deterministic matcher used when Gemini is unconfigured/unavailable.
     Supports exact/substring matches with optional quantities (e.g. '2 crispy zinger').
     """
     cleaned = re.sub(r'\s+', ' ', text.lower()).strip()
@@ -989,14 +1027,14 @@ def _deterministic_fallback_parse(
     if lower in {'cancel', 'cancel order', 'clear', 'clear cart', 'band karo', 'nahi chahiye'}:
         return {'intent': 'cancel', 'items': [], 'delivery_type': None, 'address': None, 'phone': None, 'reply': ''}
 
-    if lower in {'hi', 'hello', 'hey', 'salam', 'assalam o alaikum', 'aoa', 'start', 'menu', 'show menu'}:
+    if lower in {'hi', 'hello', 'hey', 'salam', 'assalam o alaikum', 'aoa', 'start', 'menu', 'show menu', 'browse'}:
         return {'intent': 'show_menu', 'items': [], 'delivery_type': None, 'address': None, 'phone': None, 'reply': ''}
+
+    if any(kw in lower for kw in ('deal', 'deals', 'dekhao', 'dikhao', 'recommend', 'suggest', 'popular', 'best dish', 'best item', 'special')):
+        return {'intent': 'recommend', 'items': [], 'delivery_type': None, 'address': None, 'phone': None, 'reply': ''}
 
     if lower in {'cart', 'my cart', 'show cart', 'order summary', 'total', 'bill'}:
         return {'intent': 'show_cart', 'items': [], 'delivery_type': None, 'address': None, 'phone': None, 'reply': ''}
-
-    if any(kw in lower for kw in ('recommend', 'suggest', 'popular', 'best dish', 'best item', 'special')):
-        return {'intent': 'recommend', 'items': [], 'delivery_type': None, 'address': None, 'phone': None, 'reply': ''}
 
     confirm_words = {
         'confirm', 'confirm order', 'yes', 'haan', 'han', 'ji', 'ok',
@@ -1062,7 +1100,7 @@ def _handle_address_or_table_submission(
     awaiting_confirm_state = getattr(WhatsAppSession, 'STATE_AWAITING_CONFIRMATION', 'awaiting_confirmation')
 
     if not cart_items:
-        msg = 'Your cart is empty. Please choose dishes from our menu before submitting delivery details.'
+        msg = 'Your cart is empty. Please choose items from our menu before submitting delivery details.'
         session.state = idle_state
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', msg)
@@ -1089,7 +1127,7 @@ def _handle_address_or_table_submission(
         _set_if_attr(session, 'delivery_address', cleaned_addr[:255])
     else:
         if len(cleaned_addr) < 4:
-            msg = 'Please provide a complete delivery address (street, block/sector, landmark).'
+            msg = 'Order book karne ke liye apna *Name* aur *Address* bhej dein (e.g. *Ali Khan, House 12 Block B*).'
             session.state = awaiting_addr_state
             _set_if_attr(session, 'last_bot_prompt', msg)
             _append_history(session, 'assistant', msg)
@@ -1097,18 +1135,6 @@ def _handle_address_or_table_submission(
             send_text_message(config, sender_phone, msg)
             return
         _set_if_attr(session, 'delivery_address', cleaned_addr[:255])
-
-        if not _resolve_contact_phone(session):
-            msg = (
-                f'Address saved: *{cleaned_addr[:255]}*.\n'
-                'Please share a valid contact phone number (e.g. *0300-1234567*) so our rider can reach you.'
-            )
-            session.state = awaiting_addr_state
-            _set_if_attr(session, 'last_bot_prompt', msg)
-            _append_history(session, 'assistant', msg)
-            session.save()
-            send_text_message(config, sender_phone, msg)
-            return
 
     if interactive_checkout_direct:
         session.save()
@@ -1183,7 +1209,7 @@ def _handle_interactive_action(
             availability_status=MenuItem.STATUS_AVAILABLE,
         ).first()
         if not menu_item:
-            msg = 'Sorry, that item is currently unavailable. Please choose another dish.'
+            msg = 'Sorry, that item is currently unavailable. Please choose another item.'
             _set_if_attr(session, 'last_bot_prompt', msg)
             _append_history(session, 'assistant', msg)
             session.save()
@@ -1196,7 +1222,7 @@ def _handle_interactive_action(
             [{'id': menu_item.id, 'qty': 1}],
         )
         _set_if_attr(session, 'cart_json', updated_cart)
-        _send_cart_review(config, session, sender_phone, prefix=f'Added *{menu_item.name}* to your cart.')
+        _send_cart_review(config, session, sender_phone, prefix=f'☑ Added *{menu_item.name}* to your cart.')
         return
 
     if act in {'act_add_more', 'act_show_menu'}:
@@ -1224,7 +1250,7 @@ def _handle_interactive_action(
                 config,
                 session,
                 sender_phone,
-                greeting_prefix=f'*{restaurant.name}* — Your cart is empty! Choose a category first:',
+                greeting_prefix=f'*{restaurant.name}* — Your cart is empty! Select items below:',
             )
             return
         msg = f'*Checkout*\n{_format_cart_summary(cart_items, total)}\n\nPlease select your order type:'
@@ -1247,8 +1273,8 @@ def _handle_interactive_action(
     if act == 'type_delivery':
         _set_if_attr(session, 'order_type', Order.TYPE_DELIVERY)
         session.state = awaiting_addr_state
-        msg = '[INTERACTIVE] Please reply with your full *Delivery Address*:'
-        display_msg = 'Please reply with your full *Delivery Address*:'
+        msg = '[INTERACTIVE] Order book karne ke liye apna *Name* aur *Address* bhej dein (e.g. *Ali Khan, House 12 Block B*):'
+        display_msg = 'Order book karne ke liye apna *Name* aur *Address* bhej dein (e.g. *Ali Khan, House 12 Block B*):'
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', display_msg)
         session.save()
@@ -1258,8 +1284,8 @@ def _handle_interactive_action(
     if act == 'type_dinein':
         _set_if_attr(session, 'order_type', Order.TYPE_DINE_IN)
         session.state = awaiting_addr_state
-        msg = '[INTERACTIVE] Please reply with your *Table Number*:'
-        display_msg = 'Please reply with your *Table Number*:'
+        msg = '[INTERACTIVE] Please reply with your *Name* and *Table Number*:'
+        display_msg = 'Please reply with your *Name* and *Table Number*:'
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', display_msg)
         session.save()
@@ -1292,8 +1318,6 @@ def _proceed_checkout_or_prompt_missing(
     """
     Validate cart, order type, and delivery/table details.
     Never creates an order if cart is empty or required details are missing.
-    Moves to STATE_AWAITING_CONFIRMATION before placing the order unless
-    already in STATE_AWAITING_CONFIRMATION (explicit final confirmation).
     """
     restaurant = config.restaurant
     cart_items, _, total = _recalculate_cart(restaurant, getattr(session, 'cart_json', []))
@@ -1317,26 +1341,17 @@ def _proceed_checkout_or_prompt_missing(
     delivery_address = getattr(session, 'delivery_address', '') or ''
 
     if allow_direct_create or session.state == awaiting_confirm_state:
-        if order_type == Order.TYPE_DELIVERY:
-            if not delivery_address.strip():
-                session.state = awaiting_addr_state
-                msg = 'Please share your full *Delivery Address* first.'
-                _set_if_attr(session, 'last_bot_prompt', msg)
-                _append_history(session, 'assistant', msg)
-                session.save()
-                send_text_message(config, sender_phone, msg)
-                return
-            if not _resolve_contact_phone(session):
-                session.state = awaiting_addr_state
-                msg = 'Please share your *contact phone number* (e.g. 0300-1234567) for delivery.'
-                _set_if_attr(session, 'last_bot_prompt', msg)
-                _append_history(session, 'assistant', msg)
-                session.save()
-                send_text_message(config, sender_phone, msg)
-                return
-        elif order_type == Order.TYPE_DINE_IN and not delivery_address.strip():
+        if order_type == Order.TYPE_DELIVERY and not delivery_address.strip():
             session.state = awaiting_addr_state
-            msg = 'Please reply with your *Table Number* for dine-in.'
+            msg = 'Order book karne ke liye apna *Name* aur *Address* bhej dein (e.g. *Ali Khan, House 12 Block B*).'
+            _set_if_attr(session, 'last_bot_prompt', msg)
+            _append_history(session, 'assistant', msg)
+            session.save()
+            send_text_message(config, sender_phone, msg)
+            return
+        if order_type == Order.TYPE_DINE_IN and not delivery_address.strip():
+            session.state = awaiting_addr_state
+            msg = 'Please reply with your *Name* and *Table Number* for dine-in.'
             _set_if_attr(session, 'last_bot_prompt', msg)
             _append_history(session, 'assistant', msg)
             session.save()
@@ -1366,19 +1381,7 @@ def _proceed_checkout_or_prompt_missing(
             )
             return
         session.state = awaiting_addr_state
-        msg = 'Please reply with your full *Delivery Address*:'
-        _set_if_attr(session, 'last_bot_prompt', msg)
-        _append_history(session, 'assistant', msg)
-        session.save()
-        send_text_message(config, sender_phone, msg)
-        return
-
-    if order_type == Order.TYPE_DELIVERY and not _resolve_contact_phone(session):
-        session.state = awaiting_addr_state
-        msg = (
-            f'Address noted: *{delivery_address}*.\n'
-            'Please share your *contact phone number* (e.g. 0300-1234567) so we can dispatch your delivery.'
-        )
+        msg = 'Order book karne ke liye apna *Name* aur *Address* bhej dein (e.g. *Ali Khan, House 12 Block B*):'
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', msg)
         session.save()
@@ -1387,7 +1390,7 @@ def _proceed_checkout_or_prompt_missing(
 
     if order_type == Order.TYPE_DINE_IN and not delivery_address.strip():
         session.state = awaiting_addr_state
-        msg = 'Please share your *Table Number* for dine-in:'
+        msg = 'Please share your *Name* and *Table Number* for dine-in:'
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', msg)
         session.save()
@@ -1453,19 +1456,10 @@ def _apply_parsed_intent(
         return
 
     if intent == 'recommend':
-        popular = [m for m in menu_items if m.get('is_popular')][:4] or menu_items[:4]
-        if not popular:
-            msg = f'*{restaurant.name}* — Our menu is currently empty. Please check back soon.'
-        elif ai_reply:
-            msg = ai_reply
-        else:
-            lines = [f'*{restaurant.name}* — Popular Recommendations:', '']
-            for m in popular:
-                lines.append(f"• *{m['name']}* — Rs. {Decimal(str(m['price'])):.2f}")
-            lines.append('\nReply with dish names (e.g. *"1 Crispy Zinger"*) to add to your cart!')
-            msg = '\n'.join(lines)
-        _set_if_attr(session, 'last_bot_prompt', msg)
-        _append_history(session, 'assistant', msg)
+        catalog_text, _, _ = _build_all_items_checkbox_catalog(restaurant)
+        msg = ai_reply or catalog_text or f'*{restaurant.name}* — Our menu is currently empty.'
+        _set_if_attr(session, 'last_bot_prompt', msg[:1024])
+        _append_history(session, 'assistant', msg[:1200])
         session.save()
         send_text_message(config, sender_phone, msg)
         return
@@ -1484,7 +1478,7 @@ def _apply_parsed_intent(
         )
         _set_if_attr(session, 'cart_json', updated_cart)
         if not changed:
-            msg = ai_reply or 'Which dish from our menu would you like to add? Reply *Menu* to see options.'
+            msg = ai_reply or 'Which item from our menu would you like to add? Reply *Menu* to see all items.'
             _set_if_attr(session, 'last_bot_prompt', msg)
             _append_history(session, 'assistant', msg)
             session.save()
@@ -1492,7 +1486,7 @@ def _apply_parsed_intent(
             return
 
         verb = 'Updated' if replace_mode else 'Added'
-        prefix = f"{verb} {', '.join(changed)}."
+        prefix = f"☑ {verb} {', '.join(changed)}."
         _send_cart_review(config, session, sender_phone, prefix=prefix)
         return
 
@@ -1524,7 +1518,7 @@ def _apply_parsed_intent(
         if not updated_cart:
             msg = (
                 f"Removed {', '.join(removed) or 'item(s)'}. "
-                'Your cart is now empty. Reply *Menu* to add dishes.'
+                'Your cart is now empty. Reply *Menu* to add items.'
             )
             session.state = idle_state
             _set_if_attr(session, 'last_bot_prompt', msg)
@@ -1554,7 +1548,7 @@ def _apply_parsed_intent(
         cart_items, _, _ = _recalculate_cart(restaurant, getattr(session, 'cart_json', []))
         _set_if_attr(session, 'cart_json', cart_items)
         if not cart_items:
-            msg = 'Please add at least one dish to your cart first! Reply *Menu* to view dishes.'
+            msg = 'Please add at least one item to your cart first! Reply *Menu* to view items.'
             session.state = idle_state
             _set_if_attr(session, 'last_bot_prompt', msg)
             _append_history(session, 'assistant', msg)
@@ -1575,23 +1569,19 @@ def _apply_parsed_intent(
                 _proceed_checkout_or_prompt_missing(config, session, sender_phone, sender_name, msg_id)
                 return
             session.state = awaiting_addr_state
-            msg = ai_reply or 'Please reply with your *Table Number* for dine-in:'
+            msg = ai_reply or 'Please reply with your *Name* and *Table Number* for dine-in:'
             _set_if_attr(session, 'last_bot_prompt', msg)
             _append_history(session, 'assistant', msg)
             session.save()
             send_text_message(config, sender_phone, msg)
             return
 
-        if delivery_address.strip() and _resolve_contact_phone(session):
+        if delivery_address.strip():
             _proceed_checkout_or_prompt_missing(config, session, sender_phone, sender_name, msg_id)
             return
 
         session.state = awaiting_addr_state
-        msg = (
-            'Please provide a *contact phone number* (e.g. 0300-1234567) for delivery.'
-            if delivery_address.strip()
-            else (ai_reply or 'Please share your full *Delivery Address* (and contact phone if different):')
-        )
+        msg = ai_reply or 'Order book karne ke liye apna *Name* aur *Address* bhej dein (e.g. *Ali Khan, House 12 Block B*):'
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', msg)
         session.save()
@@ -1622,7 +1612,7 @@ def _apply_parsed_intent(
     if intent == 'out_of_menu':
         msg = ai_reply or (
             f"Sorry, that item isn't on *{restaurant.name}*'s available menu right now. "
-            'Reply *Menu* to see all available dishes.'
+            'Reply *Menu* to see all available items.'
         )
         _set_if_attr(session, 'last_bot_prompt', msg)
         _append_history(session, 'assistant', msg)
@@ -1643,7 +1633,7 @@ def _apply_parsed_intent(
 
     msg = ai_reply or (
         f"I didn't quite catch that for *{restaurant.name}*. "
-        'Reply *Menu* to browse categories, or tell me the exact dish name and quantity.'
+        'Reply *Menu* to browse all items, or tell me the item number/name.'
     )
     _set_if_attr(session, 'last_bot_prompt', msg)
     _append_history(session, 'assistant', msg)
@@ -1657,43 +1647,42 @@ def _handle_numbered_reply_if_applicable(
     sender_phone: str,
     text: str,
 ) -> bool:
-    """Support numeric selection ('1', '2') when category/item list fell back to numbered text."""
-    if not text.isdigit():
+    """
+    Support single or multiple item numbers (e.g. '1', '2', '1, 3', '1 aur 2')
+    against the full numbered menu catalog.
+    """
+    cleaned = str(text or '').strip().lower()
+    if not cleaned:
         return False
-    choice_idx = int(text) - 1
-    if choice_idx < 0:
+
+    if not re.fullmatch(r'[\d\s,andaurx×]+', cleaned):
         return False
 
-    selecting_cat_state = getattr(WhatsAppSession, 'STATE_SELECTING_CATEGORY', 'selecting_category')
-    selecting_item_state = getattr(WhatsAppSession, 'STATE_SELECTING_ITEM', 'selecting_item')
-    selected_cat_id = getattr(session, 'selected_category_id', None)
+    nums = [int(n) for n in re.findall(r'\b(\d+)\b', cleaned) if int(n) > 0]
+    if not nums:
+        return False
 
-    if session.state == selecting_cat_state:
-        active_cats = _get_active_categories_with_items(config.restaurant)
-        if choice_idx < len(active_cats):
-            _send_category_items(config, session, sender_phone, active_cats[choice_idx][0])
-            return True
+    _, flat_items, _ = _build_all_items_checkbox_catalog(config.restaurant)
+    by_num = {entry['num']: entry for entry in flat_items}
 
-    if session.state == selecting_item_state and selected_cat_id:
-        items = list(
-            MenuItem.objects.filter(
-                restaurant=config.restaurant,
-                category_id=selected_cat_id,
-                availability_status=MenuItem.STATUS_AVAILABLE,
-            ).order_by('display_order', 'name')
-        )
-        if choice_idx < len(items):
-            chosen = items[choice_idx]
-            updated_cart, _ = _add_items_to_cart(
-                config.restaurant,
-                getattr(session, 'cart_json', []),
-                [{'id': chosen.id, 'qty': 1}],
-            )
-            _set_if_attr(session, 'cart_json', updated_cart)
-            _send_cart_review(config, session, sender_phone, prefix=f'Added *{chosen.name}* to your cart.')
-            return True
+    matched_reqs = []
+    for n in nums:
+        entry = by_num.get(n)
+        if entry:
+            matched_reqs.append({'id': entry['id'], 'qty': 1})
 
-    return False
+    if not matched_reqs:
+        return False
+
+    updated_cart, changed = _add_items_to_cart(
+        config.restaurant,
+        getattr(session, 'cart_json', []),
+        matched_reqs,
+    )
+    _set_if_attr(session, 'cart_json', updated_cart)
+    prefix = f"☑ Added {', '.join(changed)}." if changed else 'Updated cart.'
+    _send_cart_review(config, session, sender_phone, prefix=prefix)
+    return True
 
 
 def _parse_incoming_timestamp(raw_ts) -> datetime:
@@ -1720,8 +1709,6 @@ def handle_incoming_message(
 ) -> None:
     """
     Main inbound WhatsApp message dispatcher scoped strictly to `(config.restaurant, sender_phone)`.
-    Updates the 24-hour customer service window timestamp, cleans stale 60-day sessions,
-    and persists session context.
     """
     if not config or not config.is_enabled:
         return
@@ -1762,7 +1749,7 @@ def handle_incoming_message(
     lower = re.sub(r'\s+', ' ', raw_text.lower()).strip()
 
     slug_l = restaurant.slug.lower()
-    if lower in {'hi', 'hello', 'hey', 'menu', 'start', f'hi {slug_l}', f'hello {slug_l}', f'hey {slug_l}'}:
+    if lower in {'hi', 'hello', 'hey', 'menu', 'start', 'browse', f'hi {slug_l}', f'hello {slug_l}', f'hey {slug_l}'}:
         _send_categories_menu(config, session, sender_phone)
         return
 
@@ -1773,13 +1760,22 @@ def handle_incoming_message(
         and str(last_bot_prompt).startswith('[INTERACTIVE]')
         and lower not in {'cancel', 'cancel order', 'menu'}
     ):
+        extracted_name = sender_name
+        addr_text = raw_text
+        if ',' in raw_text:
+            first_part, rest_part = raw_text.split(',', 1)
+            if 2 <= len(first_part.strip()) <= 50 and len(rest_part.strip()) >= 3:
+                extracted_name = first_part.strip()
+                addr_text = rest_part.strip()
+                _set_if_attr(session, 'customer_name', extracted_name[:120])
+
         _handle_address_or_table_submission(
             config,
             session,
             sender_phone,
-            sender_name,
+            extracted_name,
             msg_id,
-            raw_text,
+            addr_text,
             extracted_phone=_extract_phone_candidate(raw_text),
             interactive_checkout_direct=True,
         )
@@ -1828,11 +1824,7 @@ def handle_incoming_message(
 def send_order_status_notification(config: WhatsAppConfig, order: Order) -> dict:
     """
     Notify the WhatsApp customer when order status changes on the restaurant dashboard.
-
-    Enforces Meta's 24-hour customer service window when a timestamped session exists:
-    - If `session.last_incoming_message_at` is expired (>= 24h), free-form text is blocked
-      and an approved template (`config.fallback_template_name`) is sent if configured.
-    - Never throws unhandled exceptions so dashboard transitions remain atomic & safe.
+    Enforces Meta's 24-hour customer service window when a timestamped session exists.
     """
     if not config or not config.is_enabled:
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'WhatsApp config is disabled.'}
