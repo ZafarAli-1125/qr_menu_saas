@@ -393,7 +393,7 @@ def _detect_language_mode(text: str, session: WhatsAppSession) -> str:
             'mujhe', 'mjhe', 'chahiye', 'chaiye', 'chae', 'kya', 'kia', 'hai', 'hain',
             'nhi', 'nhn', 'nahi', 'btao', 'batao', 'dikhao', 'dekhao', 'bhej', 'bhejein',
             'krna', 'karna', 'order', 'apna', 'naam', 'pata', 'address', 'sirf', 'bas', 'bs',
-            'aur', 'ek', 'do', 'teen', 'theek', 'shukriya', 'salam',
+            'aur', 'ek', 'do', 'teen', 'theek', 'shukriya', 'salam', 'bhi', 'kro', 'karo',
         }
         tokens = set(re.findall(r'[a-z]+', cleaned))
         if tokens & urdu_markers:
@@ -401,7 +401,7 @@ def _detect_language_mode(text: str, session: WhatsAppSession) -> str:
         elif tokens:
             english_markers = {
                 'hi', 'hello', 'hey', 'menu', 'want', 'need', 'order', 'add', 'remove',
-                'cancel', 'confirm', 'checkout', 'address', 'name', 'please', 'thanks',
+                'cancel', 'confirm', 'checkout', 'address', 'name', 'please', 'thanks', 'also',
             }
             if tokens & english_markers or len(tokens) >= 2:
                 lang = 'en'
@@ -500,11 +500,7 @@ def _build_menu_catalog_and_sections(restaurant, lang: str) -> tuple[str, list[d
             })
         lines.append('')
 
-    if lang == 'ur':
-        lines.append('Number ya naam bhejein.')
-    else:
-        lines.append('Send item number or name.')
-
+    lines.append('Number ya naam bhejein.' if lang == 'ur' else 'Send item number or name.')
     return '\n'.join(lines).strip(), flat_items, sections
 
 
@@ -980,7 +976,7 @@ def _match_menu_items_deterministically(text: str, menu_items: list[dict]) -> li
     stop_words = {
         'no', 'i', 'need', 'want', 'mujhe', 'mjhe', 'chahiye', 'chae', 'chaiye',
         'aur', 'and', 'pls', 'please', 'order', 'only', 'sirf', 'bas', 'bs',
-        'ek', 'do', 'teen', 'one', 'two', 'three', 'the', 'a', 'an',
+        'ek', 'do', 'teen', 'one', 'two', 'three', 'the', 'a', 'an', 'bhi', 'add', 'kro', 'karo',
     }
     tokens = [w for w in re.findall(r'[a-z0-9]+', cleaned) if len(w) >= 3 and w not in stop_words]
     if not tokens:
@@ -1046,6 +1042,17 @@ def _is_replace_cart_phrase(text: str) -> bool:
     return any(m in lower for m in replace_markers)
 
 
+def _should_keep_existing_cart(text: str, session: WhatsAppSession) -> bool:
+    lower = re.sub(r'\s+', ' ', str(text or '').lower()).strip()
+    if _is_replace_cart_phrase(lower):
+        return False
+    append_markers = ('bhi', 'aur', 'ek aur', 'also', 'add more', 'plus', 'and ')
+    if any(m in lower for m in append_markers):
+        return True
+    idle_state = getattr(WhatsAppSession, 'STATE_IDLE', 'idle')
+    return getattr(session, 'state', idle_state) != idle_state
+
+
 def _deterministic_fallback_parse(
     user_text: str,
     menu_items: list[dict],
@@ -1077,7 +1084,8 @@ def _deterministic_fallback_parse(
 
     item_matches = _match_menu_items_deterministically(text, menu_items)
     if item_matches:
-        intent_name = 'update_items' if _is_replace_cart_phrase(text) else 'add_items'
+        keep_cart = _should_keep_existing_cart(text, session)
+        intent_name = 'add_items' if keep_cart else 'update_items'
         return {'intent': intent_name, 'items': item_matches, 'delivery_type': None, 'address': None, 'phone': phone, 'reply': ''}
 
     if session.state == awaiting_addr_state and len(text) >= 2:
@@ -1273,7 +1281,8 @@ def _apply_parsed_intent(
         return
 
     if intent in {'add_items', 'update_items'}:
-        should_replace_cart = (intent == 'update_items') or _is_replace_cart_phrase(raw_user_text)
+        keep_cart = _should_keep_existing_cart(raw_user_text, session) and (intent != 'update_items')
+        should_replace_cart = not keep_cart
         updated_cart, changed = _add_items_to_cart(
             restaurant,
             getattr(session, 'cart_json', []),
@@ -1474,8 +1483,9 @@ def handle_incoming_message(
 
     det_matches = _match_menu_items_deterministically(raw_text, menu_items)
     if det_matches:
+        keep_cart = _should_keep_existing_cart(raw_text, session)
         parsed = {
-            'intent': 'update_items' if _is_replace_cart_phrase(raw_text) else 'add_items',
+            'intent': 'add_items' if keep_cart else 'update_items',
             'items': det_matches,
             'delivery_type': None,
             'address': None,
