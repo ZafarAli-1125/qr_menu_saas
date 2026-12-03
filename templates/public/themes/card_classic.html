@@ -29,7 +29,7 @@
     .menu-item-row {
       display: flex;
       align-items: baseline;
-      gap: 5px;
+      gap: 6px;
     }
     .menu-item-name {
       min-width: 0;
@@ -39,7 +39,7 @@
     }
     .menu-item-leader {
       flex: 1 1 auto;
-      min-width: 8px;
+      min-width: 10px;
       border-bottom: 1.5px dotted rgba(46, 90, 28, 0.45);
       transform: translateY(-2px);
     }
@@ -62,7 +62,7 @@
 
             <div class="page-front classic-surface absolute inset-0 w-full h-full overflow-hidden flex flex-col">
 
-              <aside class="absolute top-0 right-0 w-[28%] h-[99%] bg-gradient-to-b from-[#376c21] via-[#2E5A1C] to-[#1f4112] rounded-bl-[56px] z-0 flex flex-col justify-between py-2.5 px-2 pointer-events-none select-none shadow-inner">
+              <aside class="absolute top-0 right-0 w-[28%] h-[99%] bg-gradient-to-b from-[#376c21] via-[#2E5A1C] to-[#1f4112] rounded-bl-[56px] z-0 flex flex-col justify-between py-3 px-2 pointer-events-none select-none shadow-inner">
                 <div class="relative z-30 flex flex-col items-center text-center">
                   {% if restaurant.logo %}
                     <img src="{{ restaurant.logo_url }}" alt="Logo"
@@ -92,25 +92,25 @@
                 </svg>
               </aside>
 
-              <svg class="absolute top-1 left-1 w-7 h-7 text-[#2E5A1C] opacity-85 pointer-events-none z-0" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="absolute top-1.5 left-1.5 w-7 h-7 text-[#2E5A1C] opacity-85 pointer-events-none z-0" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 4 C16 8 24 18 26 32"/>
                 <path d="M10 9 C15 7 20 8 22 13 C22 18 17 20 12 18 Z" fill="currentColor" fill-opacity="0.2"/>
                 <path d="M18 19 C23 16 28 18 29 23 C28 28 23 29 19 26 Z" fill="currentColor" fill-opacity="0.2"/>
               </svg>
 
-              <div class="relative z-10 flex-1 min-h-0 flex flex-col justify-start items-stretch gap-2 pl-2.5 pr-[13%] pt-7 pb-2 overflow-hidden">
+              <div class="relative z-10 flex-1 min-h-0 flex flex-col justify-between items-stretch gap-2.5 pl-2.5 pr-[13%] pt-8 pb-2.5 overflow-hidden">
                 {% for block in page %}
-                  <article class="shrink-0 flex items-center justify-between gap-2">
-                    <div class="classic-card flex-1 min-w-0 flex flex-col justify-center rounded-xl border border-[#2E5A1C]/25 px-2.5 py-2 shadow-[0_1px_5px_rgba(46,90,28,0.08)]">
-                      <h2 class="text-[#12200c] font-black uppercase text-[11px] tracking-wide leading-tight truncate">
+                  <article class="{% if page|length >= 3 %}flex-1 min-h-0{% else %}shrink-0{% endif %} flex items-center justify-between gap-2.5">
+                    <div class="classic-card flex-1 min-w-0 h-full flex flex-col justify-center rounded-xl border border-[#2E5A1C]/25 px-3 py-2 shadow-[0_1px_5px_rgba(46,90,28,0.08)]">
+                      <h2 class="text-[#12200c] font-black uppercase text-xs tracking-wide leading-tight truncate">
                         {{ block.display_name }}
                       </h2>
-                      <svg class="w-14 h-1 text-[#3B7324] mt-0.5 mb-1 shrink-0" viewBox="0 0 100 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <svg class="w-16 h-1 text-[#3B7324] mt-0.5 mb-1 shrink-0" viewBox="0 0 100 8" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M1 3.5 C30 6.5 70 6.5 99 2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
                       </svg>
-                      <div>
+                      <div class="space-y-1">
                         {% for item in block.items %}
-                          <div class="menu-item-row text-[11px] leading-[1.32] py-[1px]">
+                          <div class="menu-item-row text-[12px] leading-[1.32]">
                             <span class="menu-item-name text-[#151a12] font-semibold">{{ item.name }}</span>
                             <span class="menu-item-leader" aria-hidden="true"></span>
                             <span class="text-[#1f4a10] font-extrabold whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
@@ -122,9 +122,9 @@
                     <div class="shrink-0 p-[2px] rounded-full bg-white ring-2 ring-[#2E5A1C] shadow-sm">
                       {% if block.display_image %}
                         <img src="{{ block.display_image }}" alt="{{ block.display_name }}" loading="lazy" decoding="async"
-                             class="w-[56px] h-[56px] rounded-full object-cover block">
+                             class="w-[62px] h-[62px] rounded-full object-cover block">
                       {% else %}
-                        <div class="w-[56px] h-[56px] rounded-full bg-[#2E5A1C]/10 flex items-center justify-center text-base font-black text-[#2E5A1C]">
+                        <div class="w-[62px] h-[62px] rounded-full bg-[#2E5A1C]/10 flex items-center justify-center text-base font-black text-[#2E5A1C]">
                           {{ block.display_name|slice:":1"|upper }}
                         </div>
                       {% endif %}

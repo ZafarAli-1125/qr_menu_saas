@@ -29,7 +29,7 @@
     .menu-item-row {
       display: flex;
       align-items: baseline;
-      gap: 5px;
+      gap: 6px;
     }
     .menu-item-name {
       min-width: 0;
@@ -39,7 +39,7 @@
     }
     .menu-item-leader {
       flex: 1 1 auto;
-      min-width: 8px;
+      min-width: 10px;
       border-bottom: 1.5px dotted rgba(153, 27, 27, 0.45);
       transform: translateY(-2px);
     }
@@ -54,7 +54,7 @@
 <body class="h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-[#181313] m-0 font-sans">
   <main class="street-surface w-full max-w-[430px] h-full rounded-2xl shadow-2xl border border-[#991B1B]/30 overflow-hidden flex flex-col relative">
 
-    <header class="relative h-[70px] bg-[#2a0707] overflow-hidden shrink-0">
+    <header class="relative h-[72px] bg-[#2a0707] overflow-hidden shrink-0">
       {% if restaurant.cover_banner %}
         <img src="{{ restaurant.cover_banner_url }}" alt=""
              class="absolute inset-0 w-full h-full object-cover blur-[2px] scale-105 opacity-75">
@@ -98,17 +98,17 @@
       {% for page in pages %}
         <div class="menu-page street-page absolute inset-0 w-full h-full overflow-hidden {% if not forloop.first %}hidden{% endif %}" data-page="{{ forloop.counter0 }}">
 
-          <div class="page-front street-surface absolute inset-0 w-full h-full flex flex-col justify-start items-stretch gap-1.5 px-2.5 py-1.5 overflow-hidden">
+          <div class="page-front street-surface absolute inset-0 w-full h-full flex flex-col justify-between items-stretch gap-2.5 px-3 py-2 overflow-hidden">
             {% for block in page %}
-              <article class="street-card shrink-0 grid grid-cols-[1fr_62px] items-center gap-2 rounded-xl border border-[#991B1B]/25 px-2.5 py-1.5 shadow-[0_1px_5px_rgba(153,27,27,0.08)]">
+              <article class="street-card {% if page|length >= 3 %}flex-1 min-h-0{% else %}shrink-0{% endif %} grid grid-cols-[1fr_70px] items-center gap-2.5 rounded-xl border border-[#991B1B]/25 px-3 py-2 shadow-[0_1px_5px_rgba(153,27,27,0.08)]">
 
                 <div class="min-w-0">
-                  <h2 class="text-[#8f1818] font-extrabold text-[10.5px] uppercase tracking-wide pb-0.5 mb-0.5 border-b border-[#991B1B]/25 truncate">
+                  <h2 class="text-[#8f1818] font-extrabold text-xs uppercase tracking-wide pb-0.5 mb-1 border-b border-[#991B1B]/25 truncate">
                     {{ block.display_name }}
                   </h2>
-                  <div>
+                  <div class="space-y-1">
                     {% for item in block.items %}
-                      <div class="menu-item-row text-[11px] leading-[1.25] py-[0.5px]">
+                      <div class="menu-item-row text-[12px] leading-[1.32]">
                         <span class="menu-item-name text-[#1f1a19] font-medium">{{ item.name }}</span>
                         <span class="menu-item-leader" aria-hidden="true"></span>
                         <span class="text-[#8f1818] font-extrabold whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
@@ -120,9 +120,9 @@
                 <div class="shrink-0 flex items-center justify-end">
                   {% if block.display_image %}
                     <img src="{{ block.display_image }}" alt="{{ block.display_name }}" loading="lazy" decoding="async"
-                         class="w-[60px] h-[50px] object-cover rounded-lg shadow-sm border border-[#991B1B]/25">
+                         class="w-[68px] h-[56px] object-cover rounded-lg shadow-sm border border-[#991B1B]/25">
                   {% else %}
-                    <div class="w-[60px] h-[50px] rounded-lg bg-[#991B1B]/10 border border-[#991B1B]/25 flex items-center justify-center">
+                    <div class="w-[68px] h-[56px] rounded-lg bg-[#991B1B]/10 border border-[#991B1B]/25 flex items-center justify-center">
                       <span class="text-base font-black text-[#991B1B]">{{ block.display_name|slice:":1"|upper }}</span>
                     </div>
                   {% endif %}
