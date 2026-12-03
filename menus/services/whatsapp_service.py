@@ -961,15 +961,18 @@ def _remove_items_from_cart(restaurant, raw_cart: list, item_requests: list[dict
     return sanitized, removed_names
 
 
-def _extract_qty_near_token(cleaned_text: str, token: str) -> int:
+def _extract_qty_from_chunk(chunk_text: str) -> int:
     num_words = {
-        'one': 1, 'ek': 1, 'a': 1, 'an': 1,
+        'one': 1, 'ek': 1, 'aik': 1, 'a': 1, 'an': 1,
         'two': 2, 'do': 2,
         'three': 3, 'teen': 3,
         'four': 4, 'char': 4,
         'five': 5, 'panch': 5,
     }
-    m = re.search(rf'(?:(\d+|one|ek|two|do|three|teen|four|char|five|panch)\s*(?:x\s*)?)?\b{re.escape(token)}', cleaned_text)
+    m = re.search(
+        r'(?:^|\b)(\d+|one|ek|aik|two|do|three|teen|four|char|five|panch)\s*(?:x\b|\b)',
+        chunk_text.lower(),
+    )
     if not m or not m.group(1):
         return 1
     raw_q = m.group(1).lower()
@@ -978,11 +981,109 @@ def _extract_qty_near_token(cleaned_text: str, token: str) -> int:
     return num_words.get(raw_q, 1)
 
 
+def _split_order_chunks(cleaned_text: str) -> list[str]:
+    """
+    Split a multi-item customer sentence on commas, newlines, 'and', 'aur', 'nad', 'plus',
+    while preserving item names containing '&' (e.g., 'Student Burger & Fries Deal').
+    """
+    text = re.sub(r'^(?:nhn|nhi|nahi|no)\b[\s,:-]*', '', cleaned_text, flags=re.IGNORECASE).strip()
+    parts = re.split(r'\s*(?:,|\n|\+|\b(?:and|aur|nad|plus|with|bhi)\b)\s*', text, flags=re.IGNORECASE)
+    return [p.strip() for p in parts if p and p.strip()]
+
+
+def _match_single_chunk_to_item(chunk: str, menu_items: list[dict]) -> tuple[dict | None, int, float]:
+    stop_words = {
+        'no', 'nhn', 'nhi', 'nahi', 'i', 'need', 'want', 'mujhe', 'mjhe', 'chahiye', 'chae', 'chaiye',
+        'aur', 'and', 'nad', 'pls', 'please', 'order', 'only', 'sirf', 'bas', 'bs',
+        'ek', 'aik', 'do', 'teen', 'char', 'panch', 'one', 'two', 'three', 'four', 'five',
+        'the', 'a', 'an', 'bhi', 'add', 'kro', 'karo', 'deal', 'combo',
+    }
+    chunk_l = re.sub(r'\s+', ' ', chunk.lower()).strip()
+    qty = _extract_qty_from_chunk(chunk_l)
+
+    # 1. Exact substring match first
+    for item in menu_items:
+        name_l = item['name'].lower().strip()
+        if name_l and re.search(rf'\b{re.escape(name_l)}\b', chunk_l):
+            return item, qty, 100.0
+
+    # 2. Token + typo-tolerant fuzzy match on the chunk
+    raw_tokens = re.findall(r'[a-z0-9]+', chunk_l)
+    tokens = [w for w in raw_tokens if len(w) >= 3 and w not in stop_words]
+    if not tokens:
+        return None, qty, 0.0
+
+    best_item = None
+    best_score = 0.0
+
+    for item in menu_items:
+        item_name_l = item['name'].lower().strip()
+        item_tokens = [t for t in re.findall(r'[a-z0-9]+', item_name_l) if len(t) >= 3 and t not in {'deal', 'combo', 'the', 'and'}]
+        if not item_tokens:
+            item_tokens = [t for t in re.findall(r'[a-z0-9]+', item_name_l) if len(t) >= 3]
+        if not item_tokens:
+            continue
+
+        matched_hits = 0
+        ratio_sum = 0.0
+        for ut in tokens:
+            best_tok_ratio = 0.0
+            for it in item_tokens:
+                if ut == it:
+                    best_tok_ratio = 1.0
+                elif len(ut) >= 4 and (ut in it or it in ut):
+                    best_tok_ratio = max(best_tok_ratio, 0.92)
+                else:
+                    r = SequenceMatcher(None, ut, it).ratio()
+                    if r >= 0.72:
+                        best_tok_ratio = max(best_tok_ratio, r)
+            if best_tok_ratio >= 0.72:
+                matched_hits += 1
+                ratio_sum += best_tok_ratio
+
+        if matched_hits == 0:
+            continue
+
+        # Coverage bonus prevents "duo burger" from matching "Duo Smash Combo" over "Duo Burger & Wings Combo"
+        coverage = matched_hits / max(len(item_tokens), len(tokens))
+        full_ratio = SequenceMatcher(None, ' '.join(tokens), ' '.join(item_tokens)).ratio()
+        score = (matched_hits * 2.0) + ratio_sum + coverage + full_ratio
+
+        if score > best_score:
+            best_score = score
+            best_item = item
+
+    return best_item, qty, best_score
+
+
 def _match_menu_items_deterministically(text: str, menu_items: list[dict]) -> list[dict]:
     cleaned = re.sub(r'\s+', ' ', text.lower()).strip()
+    if not cleaned:
+        return []
+
+    chunks = _split_order_chunks(cleaned)
+    if not chunks:
+        chunks = [cleaned]
+
+    qty_by_id: dict[int, int] = {}
+    ordered_ids: list[int] = []
+
+    for chunk in chunks:
+        matched_item, qty, score = _match_single_chunk_to_item(chunk, menu_items)
+        if matched_item and score >= 2.2:
+            iid = matched_item['id']
+            if iid not in qty_by_id:
+                ordered_ids.append(iid)
+                qty_by_id[iid] = qty
+            else:
+                qty_by_id[iid] = min(99, qty_by_id[iid] + qty)
+
+    if ordered_ids:
+        return [{'id': iid, 'qty': qty_by_id[iid]} for iid in ordered_ids]
+
+    # Fallback: scan full text for any exact menu item names
     matches = []
     seen_ids = set()
-
     for item in menu_items:
         name_l = item['name'].lower().strip()
         if not name_l:
@@ -993,50 +1094,6 @@ def _match_menu_items_deterministically(text: str, menu_items: list[dict]) -> li
             qty = int(found.group(1)) if found.group(1) else 1
             matches.append({'id': item['id'], 'qty': max(1, min(99, qty))})
             seen_ids.add(item['id'])
-
-    if matches:
-        return matches
-
-    stop_words = {
-        'no', 'i', 'need', 'want', 'mujhe', 'mjhe', 'chahiye', 'chae', 'chaiye',
-        'aur', 'and', 'pls', 'please', 'order', 'only', 'sirf', 'bas', 'bs',
-        'ek', 'do', 'teen', 'one', 'two', 'three', 'the', 'a', 'an', 'bhi', 'add', 'kro', 'karo',
-    }
-    tokens = [w for w in re.findall(r'[a-z0-9]+', cleaned) if len(w) >= 3 and w not in stop_words]
-    if not tokens:
-        return []
-
-    best_score = 0.0
-    best_item = None
-    best_qty = 1
-
-    for item in menu_items:
-        item_tokens = [t for t in re.findall(r'[a-z0-9]+', f"{item['name'].lower()} {item['category'].lower()}") if len(t) >= 3]
-        if not item_tokens:
-            continue
-        matched_token_hits = 0
-        max_tok_ratio = 0.0
-        for ut in tokens:
-            for it in item_tokens:
-                if ut == it or ut in it or it in ut:
-                    matched_token_hits += 1
-                    max_tok_ratio = max(max_tok_ratio, 1.0)
-                else:
-                    ratio = SequenceMatcher(None, ut, it).ratio()
-                    if ratio >= 0.72:
-                        matched_token_hits += 1
-                        max_tok_ratio = max(max_tok_ratio, ratio)
-
-        if matched_token_hits > 0:
-            score = matched_token_hits + max_tok_ratio
-            if score > best_score:
-                best_score = score
-                best_item = item
-                best_qty = _extract_qty_near_token(cleaned, tokens[0])
-
-    if best_item and best_item['id'] not in seen_ids:
-        matches.append({'id': best_item['id'], 'qty': best_qty})
-
     return matches
 
 
@@ -1059,6 +1116,8 @@ def _is_greeting_or_menu_typo(text: str, restaurant_slug: str = '') -> bool:
 
 def _is_replace_cart_phrase(text: str) -> bool:
     lower = re.sub(r'\s+', ' ', str(text or '').lower()).strip()
+    if re.match(r'^(?:nhn|nhi|nahi|no)\b', lower):
+        return True
     replace_markers = (
         'no i need', 'no i want', 'only ', 'sirf ', 'bas ', 'bs ',
         'replace', 'change to', 'instead',
@@ -1290,7 +1349,6 @@ def _apply_parsed_intent(
     items_req = parsed.get('items') or []
     ext_address = parsed.get('address')
     ext_phone = parsed.get('phone')
-    ai_reply = (parsed.get('reply') or '').strip()
     idle_state = getattr(WhatsAppSession, 'STATE_IDLE', 'idle')
 
     if ext_phone and _has_real_phone(ext_phone):
@@ -1556,8 +1614,8 @@ def handle_incoming_message(
 
 def send_order_status_notification(config: WhatsAppConfig | None, order: Order) -> dict:
     """
-    Send back a WhatsApp status message to the customer when an order moves
-    to confirmed, kitchen/preparing, ready, completed, or cancelled.
+    Send a WhatsApp status update message to the customer when an order moves
+    to confirmed, preparing (in kitchen), ready, completed, or cancelled.
     """
     restaurant = getattr(order, 'restaurant', None)
     active_config = config
@@ -1568,26 +1626,59 @@ def send_order_status_notification(config: WhatsAppConfig | None, order: Order) 
         ).first()
 
     if not active_config or not active_config.is_enabled:
+        logger.warning('[WhatsApp Status SMS] Skipped for order=%s: WhatsApp disabled.', getattr(order, 'order_code', ''))
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'WhatsApp config is disabled.'}
 
     target_restaurant = restaurant or active_config.restaurant
-    phone = str(getattr(order, 'customer_phone', '') or '').strip()
-    if not phone:
+    raw_phone = str(getattr(order, 'customer_phone', '') or '').strip()
+    clean_phone = _recipient_id(raw_phone)
+    if not clean_phone:
+        logger.warning('[WhatsApp Status SMS] Skipped for order=%s: No customer phone.', getattr(order, 'order_code', ''))
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'Order has no customer phone.'}
 
+    session = (
+        WhatsAppSession.objects.filter(
+            restaurant=target_restaurant,
+            customer_phone__in=[raw_phone, clean_phone, f'+{clean_phone}'],
+        )
+        .order_by('-last_incoming_message_at')
+        .first()
+    )
+
     status_messages = {
-        Order.STATUS_CONFIRMED: f'*{target_restaurant.name}* — Order *{order.order_code}* confirmed.',
-        Order.STATUS_PREPARING: f'*{target_restaurant.name}* — Order *{order.order_code}* preparing (kitchen).',
-        Order.STATUS_READY: f'*{target_restaurant.name}* — Order *{order.order_code}* ready.',
-        Order.STATUS_COMPLETED: f'*{target_restaurant.name}* — Order *{order.order_code}* completed.',
-        Order.STATUS_CANCELLED: f'*{target_restaurant.name}* — Order *{order.order_code}* cancelled.',
+        Order.STATUS_PENDING: f'*{target_restaurant.name}* — Order *{order.order_code}* received and pending confirmation.',
+        Order.STATUS_CONFIRMED: f'*{target_restaurant.name}* — Order *{order.order_code}* has been confirmed!',
+        Order.STATUS_PREPARING: f'*{target_restaurant.name}* — Order *{order.order_code}* is now being prepared in the kitchen.',
+        Order.STATUS_READY: f'*{target_restaurant.name}* — Order *{order.order_code}* is ready!',
+        Order.STATUS_COMPLETED: f'*{target_restaurant.name}* — Order *{order.order_code}* has been completed. Thank you!',
+        Order.STATUS_CANCELLED: f'*{target_restaurant.name}* — Order *{order.order_code}* has been cancelled.',
     }
     body_text = status_messages.get(
         order.status,
-        f'*{target_restaurant.name}* — Order *{order.order_code}* status: *{order.status}*.',
+        f'*{target_restaurant.name}* — Order *{order.order_code}* status updated to *{order.status}*.',
     )
+
     try:
-        return send_text_message(active_config, phone, body_text)
+        if session is not None:
+            res = send_session_guarded_message(active_config, session, clean_phone, body_text)
+        else:
+            res = send_text_message(active_config, clean_phone, body_text)
+
+        if not res.get('ok'):
+            logger.error(
+                '[WhatsApp Status SMS] Failed for order=%s phone=%s: %s',
+                getattr(order, 'order_code', ''),
+                clean_phone,
+                res.get('error'),
+            )
+        else:
+            logger.info(
+                '[WhatsApp Status SMS] Sent for order=%s status=%s phone=%s',
+                getattr(order, 'order_code', ''),
+                order.status,
+                clean_phone,
+            )
+        return res
     except Exception as exc:
-        logger.warning('[WhatsApp Status SMS] Failed for order=%s: %s', getattr(order, 'order_code', ''), exc)
+        logger.exception('[WhatsApp Status SMS] Exception for order=%s: %s', getattr(order, 'order_code', ''), exc)
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': str(exc)}
