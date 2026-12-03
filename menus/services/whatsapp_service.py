@@ -1554,24 +1554,40 @@ def handle_incoming_message(
     )
 
 
-def send_order_status_notification(config: WhatsAppConfig, order: Order) -> dict:
-    if not config or not config.is_enabled:
+def send_order_status_notification(config: WhatsAppConfig | None, order: Order) -> dict:
+    """
+    Send back a WhatsApp status message to the customer when an order moves
+    to confirmed, kitchen/preparing, ready, completed, or cancelled.
+    """
+    restaurant = getattr(order, 'restaurant', None)
+    active_config = config
+    if not active_config and restaurant is not None:
+        active_config = WhatsAppConfig.objects.filter(
+            restaurant=restaurant,
+            is_enabled=True,
+        ).first()
+
+    if not active_config or not active_config.is_enabled:
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'WhatsApp config is disabled.'}
 
-    restaurant = getattr(order, 'restaurant', None) or config.restaurant
+    target_restaurant = restaurant or active_config.restaurant
     phone = str(getattr(order, 'customer_phone', '') or '').strip()
     if not phone:
         return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'Order has no customer phone.'}
 
     status_messages = {
-        Order.STATUS_CONFIRMED: f'*{restaurant.name}* — Order *{order.order_code}* confirmed.',
-        Order.STATUS_PREPARING: f'*{restaurant.name}* — Order *{order.order_code}* preparing.',
-        Order.STATUS_READY: f'*{restaurant.name}* — Order *{order.order_code}* ready.',
-        Order.STATUS_COMPLETED: f'*{restaurant.name}* — Order *{order.order_code}* completed.',
-        Order.STATUS_CANCELLED: f'*{restaurant.name}* — Order *{order.order_code}* cancelled.',
+        Order.STATUS_CONFIRMED: f'*{target_restaurant.name}* — Order *{order.order_code}* confirmed.',
+        Order.STATUS_PREPARING: f'*{target_restaurant.name}* — Order *{order.order_code}* preparing (kitchen).',
+        Order.STATUS_READY: f'*{target_restaurant.name}* — Order *{order.order_code}* ready.',
+        Order.STATUS_COMPLETED: f'*{target_restaurant.name}* — Order *{order.order_code}* completed.',
+        Order.STATUS_CANCELLED: f'*{target_restaurant.name}* — Order *{order.order_code}* cancelled.',
     }
     body_text = status_messages.get(
         order.status,
-        f'*{restaurant.name}* — Order *{order.order_code}* status: *{order.status}*.',
+        f'*{target_restaurant.name}* — Order *{order.order_code}* status: *{order.status}*.',
     )
-    return send_text_message(config, phone, body_text)
+    try:
+        return send_text_message(active_config, phone, body_text)
+    except Exception as exc:
+        logger.warning('[WhatsApp Status SMS] Failed for order=%s: %s', getattr(order, 'order_code', ''), exc)
+        return {'ok': False, 'status_code': 0, 'data': {}, 'error': str(exc)}
