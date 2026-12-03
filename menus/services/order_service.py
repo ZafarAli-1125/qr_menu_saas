@@ -228,7 +228,7 @@ def create_order(
 def update_order_status(order: Order, new_status: str) -> Order:
     """
     Validates and updates order status with automatic timestamp tracking.
-    Calls on_order_status_changed hook stub for WhatsApp Cloud API integration.
+    Triggers WhatsApp status notification on transition.
     """
     valid_statuses = dict(Order.STATUS_CHOICES)
     if new_status not in valid_statuses:
@@ -253,14 +253,13 @@ def update_order_status(order: Order, new_status: str) -> Order:
 
     order.save(update_fields=update_fields)
 
-    # Trigger hook stub for live notifications
     on_order_status_changed(order, old_status, new_status)
     return order
 
 
 def on_order_status_changed(order: Order, old_status: str, new_status: str):
     """
-    Sends a Meta WhatsApp Cloud API notification when a WhatsApp order's status
+    Sends a Meta WhatsApp Cloud API notification when an order's status
     changes. Wrapped safely in try/except so dashboard status updates never fail.
     """
     logger.info(
@@ -273,7 +272,12 @@ def on_order_status_changed(order: Order, old_status: str, new_status: str):
         config = getattr(order.restaurant, 'whatsapp_config', None)
         if config and config.is_enabled and order.customer_phone:
             from menus.services.whatsapp_service import send_order_status_notification
-            send_order_status_notification(config, order)
+            res = send_order_status_notification(config, order)
+            if not res.get('ok'):
+                logger.warning(
+                    f"[Hook on_order_status_changed] Notification not delivered for "
+                    f"Order #{order.order_code} ({new_status}): {res.get('error')}"
+                )
     except Exception as exc:
         logger.warning(
             f"[Hook on_order_status_changed] WhatsApp notification skipped/failed safely for "
@@ -316,4 +320,3 @@ def build_whatsapp_reply_url(order: Order) -> str:
 
     encoded = urllib.parse.quote(text)
     return f"https://wa.me/{phone}?text={encoded}"
-
