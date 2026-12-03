@@ -213,6 +213,30 @@ def send_text_message(config: WhatsAppConfig, to_phone: str, body_text: str) -> 
     return _post_graph_api(config, payload)
 
 
+def send_typing_indicator(config: WhatsAppConfig, message_id: str) -> dict:
+    """
+    Mark an incoming WhatsApp message as read and display the typing indicator
+    while the bot prepares its reply. Fails safely without blocking replies.
+    """
+    clean_id = str(message_id or '').strip()
+    if not clean_id:
+        return {'ok': False, 'status_code': 0, 'data': {}, 'error': 'Missing message_id.'}
+
+    payload = {
+        'messaging_product': 'whatsapp',
+        'status': 'read',
+        'message_id': clean_id,
+        'typing_indicator': {
+            'type': 'text',
+        },
+    }
+    try:
+        return _post_graph_api(config, payload)
+    except Exception as exc:
+        logger.warning('[WhatsApp Typing Indicator] Failed safely for msg_id=%s: %s', clean_id, exc)
+        return {'ok': False, 'status_code': 0, 'data': {}, 'error': str(exc)}
+
+
 def send_template_message(
     config: WhatsAppConfig,
     to_phone: str,
@@ -1417,6 +1441,9 @@ def handle_incoming_message(
     last_msg_id = getattr(session, 'last_message_id', '') or ''
     if msg_id and last_msg_id == msg_id:
         return
+
+    if msg_id:
+        send_typing_indicator(config, msg_id)
 
     incoming_dt = _parse_incoming_timestamp(incoming_timestamp)
     _reset_session_if_expired_60_days(session, now=incoming_dt)
