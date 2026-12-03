@@ -36,13 +36,15 @@
     }
     .menu-item-name {
       min-width: 0;
-      overflow-wrap: anywhere;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .menu-item-leader {
       flex: 1 1 auto;
-      min-width: 12px;
+      min-width: 10px;
       border-bottom: 1.5px dotted rgba(46, 90, 28, 0.5);
-      transform: translateY(-3px);
+      transform: translateY(-2px);
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -66,17 +68,17 @@
             <div class="page-front classic-surface absolute inset-0 w-full h-full overflow-hidden flex flex-col">
 
               <!-- ═══ EMBEDDED RIGHT GREEN SIDEBAR ═══ -->
-              <aside class="absolute top-0 right-0 w-[31%] h-[98%] bg-gradient-to-b from-[#376c21] via-[#2E5A1C] to-[#1f4112] rounded-bl-[64px] z-0 flex flex-col justify-between py-3 pr-2.5 pl-4 pointer-events-none select-none shadow-inner">
+              <aside class="absolute top-0 right-0 w-[30%] h-[98%] bg-gradient-to-b from-[#376c21] via-[#2E5A1C] to-[#1f4112] rounded-bl-[64px] z-0 flex flex-col justify-between py-2.5 pr-2 pl-3.5 pointer-events-none select-none shadow-inner">
                 <div class="relative z-30 flex flex-col items-end">
                   {% if restaurant.logo %}
                     <img src="{{ restaurant.logo_url }}" alt="Logo"
-                         class="w-7 h-7 rounded-full object-cover border border-[#e7f5dc] ml-auto mb-1 shadow-sm">
+                         class="w-6 h-6 rounded-full object-cover border border-[#e7f5dc] ml-auto mb-0.5 shadow-sm">
                   {% else %}
-                    <div class="w-7 h-7 rounded-full bg-white/20 border border-[#e7f5dc] ml-auto mb-1 flex items-center justify-center text-[10px] font-black text-white">
+                    <div class="w-6 h-6 rounded-full bg-white/20 border border-[#e7f5dc] ml-auto mb-0.5 flex items-center justify-center text-[9px] font-black text-white">
                       {{ restaurant.name|slice:":1"|upper }}
                     </div>
                   {% endif %}
-                  <h1 class="text-white font-extrabold uppercase text-[10px] tracking-wider text-right leading-tight break-words">
+                  <h1 class="text-white font-extrabold uppercase text-[9px] tracking-wider text-right leading-tight truncate max-w-full">
                     {{ restaurant.name }}
                   </h1>
                 </div>
@@ -88,7 +90,7 @@
                   <span>U</span>
                 </div>
 
-                <svg class="w-16 h-12 ml-auto opacity-80" viewBox="0 0 80 64" fill="none" stroke="#e8f6dd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg class="w-14 h-11 ml-auto opacity-80" viewBox="0 0 80 64" fill="none" stroke="#e8f6dd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M75 60 C60 50 45 35 40 10"/>
                   <path d="M42 16 C36 12 30 15 32 22 C35 27 42 25 43 21 Z" fill="white" fill-opacity="0.22"/>
                   <path d="M45 27 C52 24 57 28 55 35 C52 40 46 37 45 32 Z" fill="white" fill-opacity="0.22"/>
@@ -98,27 +100,27 @@
               </aside>
 
               <!-- ═══ TOP-LEFT BOTANICAL LEAF ACCENT ═══ -->
-              <svg class="absolute top-1.5 left-1.5 w-8 h-8 text-[#2E5A1C] opacity-85 pointer-events-none z-0" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="absolute top-1.5 left-1.5 w-7 h-7 text-[#2E5A1C] opacity-85 pointer-events-none z-0" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 4 C16 8 24 18 26 32"/>
                 <path d="M10 9 C15 7 20 8 22 13 C22 18 17 20 12 18 Z" fill="currentColor" fill-opacity="0.2"/>
                 <path d="M18 19 C23 16 28 18 29 23 C28 28 23 29 19 26 Z" fill="currentColor" fill-opacity="0.2"/>
                 <path d="M7 16 C5 21 7 26 12 26 C15 25 16 21 14 17 Z" fill="currentColor" fill-opacity="0.2"/>
               </svg>
 
-              <!-- ═══ FOREGROUND MENU ITEMS ═══ -->
-              <div class="relative z-10 flex-1 min-h-0 flex flex-col items-stretch gap-2.5 pl-3 pr-[17%] pt-16 pb-3 overflow-y-auto no-scrollbar">
+              <!-- ═══ FOREGROUND MENU ITEMS (Top-start, no scroll) ═══ -->
+              <div class="relative z-10 flex-1 min-h-0 flex flex-col justify-start items-stretch gap-1.5 pl-2.5 pr-[14%] pt-8 pb-2 overflow-hidden">
                 {% for block in page %}
-                  <article class="flex-[1_0_auto] min-h-[84px] flex items-center justify-between gap-2">
-                    <div class="classic-card flex-1 min-w-0 self-stretch flex flex-col justify-center rounded-xl border border-[#2E5A1C]/25 px-3 py-2 shadow-[0_1px_6px_rgba(46,90,28,0.10)]">
-                      <h2 class="text-[#12200c] font-black uppercase text-xs tracking-wide leading-tight">
+                  <article class="shrink-0 flex items-center justify-between gap-2">
+                    <div class="classic-card flex-1 min-w-0 flex flex-col justify-center rounded-xl border border-[#2E5A1C]/25 px-2.5 py-1.5 shadow-[0_1px_5px_rgba(46,90,28,0.08)]">
+                      <h2 class="text-[#12200c] font-black uppercase text-[10.5px] sm:text-xs tracking-wide leading-tight truncate">
                         {{ block.display_name }}
                       </h2>
-                      <svg class="w-16 h-1.5 text-[#3B7324] mt-0.5 mb-1.5 shrink-0" viewBox="0 0 100 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <svg class="w-14 h-1 text-[#3B7324] mt-0.5 mb-0.5 shrink-0" viewBox="0 0 100 8" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M1 3.5 C30 6.5 70 6.5 99 2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
                       </svg>
-                      <div class="space-y-1">
+                      <div>
                         {% for item in block.items %}
-                          <div class="menu-item-row text-[13px] leading-snug">
+                          <div class="menu-item-row text-[10.5px] sm:text-xs leading-[1.3] py-[1px]">
                             <span class="menu-item-name text-[#151a12] font-semibold">{{ item.name }}</span>
                             <span class="menu-item-leader" aria-hidden="true"></span>
                             <span class="text-[#1f4a10] font-extrabold whitespace-nowrap shrink-0">{{ item.effective_price|currency }}</span>
@@ -127,12 +129,12 @@
                       </div>
                     </div>
 
-                    <div class="shrink-0 p-[2px] rounded-full bg-white ring-2 ring-[#2E5A1C] shadow-md">
+                    <div class="shrink-0 p-[2px] rounded-full bg-white ring-2 ring-[#2E5A1C] shadow-sm">
                       {% if block.display_image %}
                         <img src="{{ block.display_image }}" alt="{{ block.display_name }}" loading="lazy" decoding="async"
-                             class="w-[60px] h-[60px] sm:w-[68px] sm:h-[68px] rounded-full object-cover block">
+                             class="w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full object-cover block">
                       {% else %}
-                        <div class="w-[60px] h-[60px] sm:w-[68px] sm:h-[68px] rounded-full bg-[#2E5A1C]/10 flex items-center justify-center text-lg font-black text-[#2E5A1C]">
+                        <div class="w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full bg-[#2E5A1C]/10 flex items-center justify-center text-base font-black text-[#2E5A1C]">
                           {{ block.display_name|slice:":1"|upper }}
                         </div>
                       {% endif %}
@@ -171,7 +173,7 @@
     </div>
 
     <!-- ═══ COMPACT LIGHT INTERACTIVE ACTION STRIP ═══ -->
-    <div class="relative z-10 px-3 py-2 bg-[#eaf3de] border-t border-[#2E5A1C]/25 flex items-center justify-between gap-2 shrink-0 text-xs">
+    <div class="relative z-10 px-3 py-1.5 bg-[#eaf3de] border-t border-[#2E5A1C]/25 flex items-center justify-between gap-2 shrink-0 text-xs">
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         {% if pages|length > 1 %}
           {% for p in pages %}
@@ -204,7 +206,7 @@
     </div>
 
     <!-- ═══ CLEAN SOLID GREEN FOOTER STRIP ═══ -->
-    <footer class="relative z-10 bg-gradient-to-r from-[#244915] to-[#2E5A1C] text-white px-3 py-2 flex items-center justify-between gap-2 shrink-0 text-xs">
+    <footer class="relative z-10 bg-gradient-to-r from-[#244915] to-[#2E5A1C] text-white px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 text-xs">
       {% if restaurant.contact_number %}
         <div class="flex items-center gap-1.5 min-w-0">
           <div class="w-5 h-5 rounded-full bg-white text-[#2E5A1C] flex items-center justify-center shrink-0 shadow-sm">
